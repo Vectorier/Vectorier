@@ -27,11 +27,27 @@ public sealed partial class InspectorViewModel : ObservableObject
             if (e.PropertyName == nameof(EditorViewModel.ActiveElement))
                 SetTarget(editor.ActiveElement);
         };
-        editor.SelectionChanged += () => { OnPropertyChanged(nameof(SelectionNote)); OnPropertyChanged(nameof(EditImageText)); };
+        editor.SelectionChanged += () =>
+        {
+            if (!_editTargets.SequenceEqual(editor.Selection))
+            {
+                TargetChanging?.Invoke();
+                _editTargets = editor.Selection.ToArray();
+            }
+            OnPropertyChanged(nameof(SelectionNote));
+            OnPropertyChanged(nameof(EditImageText));
+            OnPropertyChanged(nameof(HasColor));
+            OnPropertyChanged(nameof(Color));
+        };
         editor.StructureChanged += () =>
         {
             OnPropertyChanged(nameof(ChildCount));
             RaiseDynamics();
+        };
+        editor.ElementChanged += (element, property) =>
+        {
+            if (property == nameof(SceneElement.Color) && !ReferenceEquals(element, Target) && ReferenceEquals(element, ColorTarget))
+                OnPropertyChanged(nameof(Color));
         };
         editor.PropertyChanged += (_, e) =>
         {
@@ -69,6 +85,7 @@ public sealed partial class InspectorViewModel : ObservableObject
         if (Target != null)
             Target.PropertyChanged -= OnTargetChanged;
         Target = element;
+        _editTargets = Editor.Selection.ToArray();
         if (Target != null)
             Target.PropertyChanged += OnTargetChanged;
         OnPropertyChanged(string.Empty);
@@ -153,11 +170,17 @@ public sealed partial class InspectorViewModel : ObservableObject
         var result = await ViewModels.Preview.CharacterPreviewViewModel.ShowAsync(project, Loc.F("Preview - {0} ({1})", move, file),
             new[] { Services.Assets.CharacterModel.DefaultSkin }, ViewModels.Preview.CharacterPreviewViewModel.AnimationPath(project, file), spawn.StartFrame, showApply: true, applyText: Loc.T("Set Start Frame"));
         if (result != null && ReferenceEquals(Target, spawn))
-            spawn.StartFrame = result.StartFrame;
+            StartFrame = result.StartFrame;
     }
 
     private void OnTargetChanged(object? sender, PropertyChangedEventArgs e)
     {
+        OnPropertyChanged(e.PropertyName);
+        if (e.PropertyName == nameof(AreaElement.Score))
+        {
+            OnPropertyChanged(nameof(AreaScore));
+            OnPropertyChanged(nameof(ItemScore));
+        }
         switch (e.PropertyName)
         {
             case nameof(SceneElement.X): OnPropertyChanged(nameof(PosX)); break;
@@ -173,7 +196,6 @@ public sealed partial class InspectorViewModel : ObservableObject
             case nameof(SceneElement.Order): OnPropertyChanged(nameof(Order)); break;
             case nameof(SceneElement.Selection): OnPropertyChanged(nameof(Selection)); break;
             case nameof(ImageElement.Rotation): OnPropertyChanged(nameof(Rotation)); break;
-            case nameof(ImageElement.Color): OnPropertyChanged(nameof(ImageColor)); break;
             case nameof(ObjectElement.Reference): OnPropertyChanged(nameof(ReferenceText)); OnPropertyChanged(nameof(HasReferenceText)); break;
             case nameof(PlatformElement.Surface): RaiseSurface(); break;
             case nameof(TriggerElement.ContentXml): _ = RefreshTriggerAnimationAsync(); break;
@@ -302,7 +324,7 @@ public sealed partial class InspectorViewModel : ObservableObject
 
     public StreamGeometry? Icon => Target == null ? null : ElementTypeInfo.GetIcon(Target.Type);
 
-    public string SelectionNote => Editor.Selection.Count > 1 ? Loc.F("{0} elements selected; showing the last one.", Editor.Selection.Count) : string.Empty;
+    public string SelectionNote => Editor.Selection.Count > 1 ? Loc.F("{0} elements selected. Fields show the active element. Edits apply to compatible elements.", Editor.Selection.Count) : string.Empty;
 
     public bool NameEditable => Target?.NameEditable == true;
 
@@ -317,16 +339,15 @@ public sealed partial class InspectorViewModel : ObservableObject
         get => Target?.Name ?? string.Empty;
         set
         {
-            if (Target == null || !Target.NameEditable || Target.Name == value)
-                return;
-            if (Target is ObjectElement { Children.Count: > 0 } && Editor.ResolveDefinitionName(value) != null)
+            var targets = _editTargets.Where(t => t.NameEditable && t.Type == Target?.Type).ToArray();
+            if (targets.Any(t => t is ObjectElement { Children.Count: > 0 }) && Editor.ResolveDefinitionName(value) != null)
             {
                 // Objects with a definition cannot have children: a group keeps its name.
                 Editor.StatusText = Loc.F("'{0}' is an object definition; an Object with children cannot use its name.", value);
                 OnPropertyChanged();
                 return;
             }
-            Target.Name = value;
+            EditSelected(targets, t => t.Name = value);
         }
     }
 
@@ -334,15 +355,15 @@ public sealed partial class InspectorViewModel : ObservableObject
 
     public bool IsInteger => Target?.IntegerTransform == true;
 
-    private double Snap(double value) => IsInteger ? Math.Round(value) : value;
+    private static double Snap(SceneElement element, double value) => element.IntegerTransform ? Math.Round(value) : value;
 
     public double PosX
     {
         get => Target?.X ?? 0;
         set
         {
-            if (Target == null || double.IsNaN(value)) return;
-            Target.X = Snap(value);
+            if (double.IsFinite(value))
+                EditSelected(_editTargets, t => t.X = Snap(t, value));
         }
     }
 
@@ -352,8 +373,8 @@ public sealed partial class InspectorViewModel : ObservableObject
         get => -(Target?.Y ?? 0);
         set
         {
-            if (Target == null || double.IsNaN(value)) return;
-            Target.Y = Snap(-value);
+            if (double.IsFinite(value))
+                EditSelected(_editTargets, t => t.Y = Snap(t, -value));
         }
     }
 
@@ -365,8 +386,8 @@ public sealed partial class InspectorViewModel : ObservableObject
         get => Target is ImageElement image ? -image.Rotation : 0;
         set
         {
-            if (Target is ImageElement image && !double.IsNaN(value))
-                image.Rotation = -value;
+            if (double.IsFinite(value))
+                EditSelected(_editTargets.OfType<ImageElement>(), t => t.Rotation = -value);
         }
     }
 
@@ -381,17 +402,18 @@ public sealed partial class InspectorViewModel : ObservableObject
         get => Target == null ? 0 : Target.HasSize ? Target.Width : Target.GetLocalBounds().Width;
         set
         {
-            if (Target == null || !Target.HasSize || double.IsNaN(value)) return;
-            value = Math.Max(IsInteger ? 1 : 0, Snap(value));
-            if (Target is TrapezoidElement trapezoid)
+            if (!double.IsFinite(value)) return;
+            EditSelected(_editTargets.Where(t => t.HasSize && t.CanResize), t =>
             {
-                trapezoid.Width = value;
-                trapezoid.ApplySlopeAngle();
-            }
-            else
-            {
-                Target.Width = value;
-            }
+                double size = Math.Max(t.IntegerTransform ? 1 : 0, Snap(t, value));
+                if (t is TrapezoidElement trapezoid)
+                {
+                    trapezoid.Width = size;
+                    trapezoid.ApplySlopeAngle();
+                }
+                else
+                    t.Width = size;
+            });
         }
     }
 
@@ -400,19 +422,19 @@ public sealed partial class InspectorViewModel : ObservableObject
         get => Target == null ? 0 : Target.HasSize ? Target.Height : Target.GetLocalBounds().Height;
         set
         {
-            if (Target == null || !Target.HasSize || double.IsNaN(value)) return;
-            value = Math.Max(IsInteger ? 1 : 0, Snap(value));
-            if (Target is TrapezoidElement trapezoid)
+            if (!double.IsFinite(value)) return;
+            EditSelected(_editTargets.Where(t => t.HasSize && t.CanResize), t =>
             {
-                // The slope keeps its angle: the height changes the rectangular base.
-                double slope = trapezoid.SlopeHeight;
-                trapezoid.BaseHeight = Math.Max(1, value - slope);
-                trapezoid.Height = trapezoid.BaseHeight + slope;
-            }
-            else
-            {
-                Target.Height = value;
-            }
+                double size = Math.Max(t.IntegerTransform ? 1 : 0, Snap(t, value));
+                if (t is TrapezoidElement trapezoid)
+                {
+                    double slope = trapezoid.SlopeHeight;
+                    trapezoid.BaseHeight = Math.Max(1, size - slope);
+                    trapezoid.Height = trapezoid.BaseHeight + slope;
+                }
+                else
+                    t.Height = size;
+            });
         }
     }
 
@@ -428,9 +450,8 @@ public sealed partial class InspectorViewModel : ObservableObject
         get => Target == null ? Layers.Default : Target.LayerEditable ? Target.EffectiveLayer : Layers.Default;
         set
         {
-            if (Target == null || !LayerEditable || value == null || Target.Layer == value)
-                return;
-            Target.Layer = value;
+            if (value != null)
+                EditSelected(_editTargets.Where(t => t.LayerEditable && t.Parent == null), t => t.Layer = value);
         }
     }
 
@@ -439,8 +460,7 @@ public sealed partial class InspectorViewModel : ObservableObject
         get => Target?.Order ?? 0;
         set
         {
-            if (Target == null || !OrderEditable) return;
-            Target.Order = value;
+            EditSelected(_editTargets.Where(t => t.LayerEditable), t => t.Order = value);
         }
     }
 
@@ -453,28 +473,29 @@ public sealed partial class InspectorViewModel : ObservableObject
         get => Target?.Selection ?? ModeSelection.All;
         set
         {
-            if (Target == null || Target.Selection == value)
-                return;
-            if (Target is CameraElement camera && Editor.ValidateCameraSelection(camera, value) is { } error)
+            var targets = _editTargets.Where(t => t.Type is not (ElementType.Comment or ElementType.Unknown) && t.Selection != value).ToArray();
+            var error = targets.OfType<CameraElement>().Select(camera => Editor.ValidateCameraSelection(camera, value))
+                .FirstOrDefault(message => message != null);
+            if (error != null)
             {
                 _ = AppServices.Dialogs.ShowMessageAsync(Loc.T("Camera"), error, MessageKind.Warning);
                 OnPropertyChanged();
                 return;
             }
-            Target.Selection = value;
+            EditSelected(targets, t => t.Selection = value);
         }
     }
 
     // ================= COMPONENT HELPERS ================= //
 
-    public Color ImageColor
+    private SceneElement? ColorTarget => _editTargets.LastOrDefault(t => t.SupportsColor);
+
+    public bool HasColor => ColorTarget != null;
+
+    public Color Color
     {
-        get => Target is ImageElement image ? image.Color : Colors.White;
-        set
-        {
-            if (Target is ImageElement image && image.Color != value)
-                image.Color = value;
-        }
+        get => ColorTarget?.Color ?? Colors.White;
+        set => EditSelected(_editTargets.Where(t => t.SupportsColor), t => t.Color = value);
     }
 
     public string ReferenceText => Target is ObjectElement obj
@@ -521,9 +542,10 @@ public sealed partial class InspectorViewModel : ObservableObject
         await shop.LoadAsync();
         await localization.LoadAsync();
         var tricks = TrickInfo.Load(Editor.Project, shop, localization);
+        var targets = _editTargets.OfType<AreaElement>().Where(t => t.IsTrick).ToArray();
         var dialog = new TrickPickerDialogViewModel(tricks, area.ItemName, name =>
         {
-            area.ItemName = name ?? string.Empty;
+            EditSelected(targets, t => t.ItemName = name ?? string.Empty);
         });
         await AppServices.Dialogs.ShowAsync(dialog);
     }

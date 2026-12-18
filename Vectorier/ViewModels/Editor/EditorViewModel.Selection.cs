@@ -148,6 +148,7 @@ public sealed partial class EditorViewModel
         SelectionChanged?.Invoke();
         SceneInvalidated?.Invoke();
         MarkSelectionChanged();
+        MoveToViewCommand.NotifyCanExecuteChanged();
         CutCommand.NotifyCanExecuteChanged();
         CopyCommand.NotifyCanExecuteChanged();
         DeleteCommand.NotifyCanExecuteChanged();
@@ -172,6 +173,11 @@ public sealed partial class EditorViewModel
             return true;
         }).ToList();
     }
+
+    public event Action? MoveToViewRequested;
+
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private void MoveToView() => MoveToViewRequested?.Invoke();
 
     [RelayCommand]
     private void SelectAll() => Select(Document.Roots.Where(e => IsTypeVisible(e.Type)).ToList());

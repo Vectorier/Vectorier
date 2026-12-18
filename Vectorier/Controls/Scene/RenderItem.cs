@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Media;
 using Vectorier.Models.Scene;
 
 namespace Vectorier.Controls.Scene;
@@ -17,6 +18,30 @@ public sealed class RenderItem
 
     /// <summary>For resolved content: position of the element's parent inside the definition, relative to the instance.</summary>
     public Vector GhostOffset;
+
+    public sealed record TintParent(ObjectElement Object, TintParent? Parent);
+
+    public TintParent? ColorParent;
+
+    public Color SpriteColor
+    {
+        get
+        {
+            var color = Element.Color;
+            for (var parent = ColorParent; parent != null; parent = parent.Parent)
+                color = Multiply(color, parent.Object.Color);
+            return color;
+        }
+    }
+
+    private static Color Multiply(Color a, Color b)
+    {
+        if (b == Colors.White)
+            return a;
+
+        static byte Channel(byte a, byte b) => (byte)((a * b + 127) / 255);
+        return Color.FromArgb(Channel(a.A, b.A), Channel(a.R, b.R), Channel(a.G, b.G), Channel(a.B, b.B));
+    }
 
     public LayerGroup Group = null!;
     public bool IsOverlay;

@@ -97,7 +97,7 @@ public partial class SceneView
         // The transform starts over from the copies' current state and the pointer's current place.
         _pressScreen = _lastPointer;
         if (_mode == InteractionMode.RectTransform)
-            _rectStart = Renderer.ScreenBounds(Viewport, _targets);
+            (_rectStart, _rectToScreen) = RectFrame(Viewport, _targets);
         _editor.StatusText = Loc.F("Duplicated {0} element(s)", copies.Count);
         InvalidateVisual();
         return true;

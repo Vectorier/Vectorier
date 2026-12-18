@@ -87,6 +87,7 @@ public sealed partial class SceneView : Control, IInternalDropTarget
             _editor.StructureChanged -= OnStructureChanged;
             _editor.ElementChanged -= OnElementChanged;
             _editor.FrameRequested -= Frame;
+            _editor.MoveToViewRequested -= MoveSelectionToView;
             _editor.CenterRequested -= CenterOn;
             _editor.PropertyChanged -= OnEditorPropertyChanged;
             _editor.Context.Textures.TextureLoaded -= TextureLoadedHandler;
@@ -107,6 +108,7 @@ public sealed partial class SceneView : Control, IInternalDropTarget
             editor.StructureChanged += OnStructureChanged;
             editor.ElementChanged += OnElementChanged;
             editor.FrameRequested += Frame;
+            editor.MoveToViewRequested += MoveSelectionToView;
             editor.CenterRequested += CenterOn;
             editor.PropertyChanged += OnEditorPropertyChanged;
             editor.Context.Textures.TextureLoaded += TextureLoadedHandler;
@@ -521,7 +523,7 @@ public sealed partial class SceneView : Control, IInternalDropTarget
     private static readonly HashSet<string> PoseProperties = new(StringComparer.Ordinal)
     {
         nameof(SceneElement.X), nameof(SceneElement.Y), nameof(SceneElement.Width), nameof(SceneElement.Height),
-        nameof(ImageElement.Rotation), nameof(ImageElement.Color),
+        nameof(ImageElement.Rotation), nameof(SceneElement.Color),
     };
 
     /// <summary>A detached copy of the element posed like a key (position relative to its parent).</summary>
@@ -540,10 +542,9 @@ public sealed partial class SceneView : Control, IInternalDropTarget
             copy.Height = key.Height;
         }
         if (copy is ImageElement image)
-        {
             image.Rotation = key.Rotation;
-            image.Color = key.Color;
-        }
+        if (copy.SupportsColor)
+            copy.Color = key.Color;
         return copy;
     }
 
@@ -593,14 +594,6 @@ public sealed partial class SceneView : Control, IInternalDropTarget
 
         if (_editor == null || Renderer == null || _editor.Selection.Count == 0)
             return;
-
-        // Rect tool: thin bounds of the selection (no gizmo, as requested).
-        if (_editor.ActiveTool == EditorTool.Rect && _mode is InteractionMode.None or InteractionMode.RectTransform)
-        {
-            var b = Renderer.ScreenBounds(viewport, _editor.GetTopmostSelection());
-            if (b.Width > 0 || b.Height > 0)
-                context.DrawRectangle(null, HandlePen, b);
-        }
 
         // Base-height handle of a single selected trapezoid.
         if (TrapezoidHandle(viewport) is { } handle)

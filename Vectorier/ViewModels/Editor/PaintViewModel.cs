@@ -116,6 +116,7 @@ public sealed partial class PaintViewModel : ObservableObject
     public string NewName { get; private set; } = string.Empty;
 
     public bool IsActive => Canvas != null;
+    public bool IsApplying => ApplyCommand.IsRunning;
     public bool IsNew => IsActive && Targets.Count == 0;
     public bool IsMerge => Targets.Count > 1;
     public bool CanClip => IsActive && !IsNew;
@@ -132,7 +133,10 @@ public sealed partial class PaintViewModel : ObservableObject
 
     private void SetSession(PaintCanvas? canvas, IReadOnlyList<ImageElement> targets, double factor, string newName)
     {
+        var previous = Canvas;
         Canvas = canvas;
+        IsStroking = false;
+        previous?.Dispose();
         Targets = targets;
         LayerFactor = factor;
         NewName = newName;
@@ -163,6 +167,8 @@ public sealed partial class PaintViewModel : ObservableObject
     {
         if (!IsActive)
             return true;
+        if (IsApplying)
+            return false;
         string what = IsNew ? $"the new image '{NewName}'" : "the changes to the image";
         bool discard = await AppServices.Dialogs.ConfirmAsync(Loc.T("Brush"), Loc.F("Discard {0}?", what), Loc.T("Discard"), Loc.T("Keep Editing"), MessageKind.Warning);
         if (discard)
@@ -173,7 +179,7 @@ public sealed partial class PaintViewModel : ObservableObject
     [RelayCommand]
     private void Discard()
     {
-        if (!IsActive)
+        if (!IsActive || IsApplying)
             return;
         bool wasNew = IsNew;
         Reset();
@@ -204,9 +210,8 @@ public sealed partial class PaintViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(name))
             return false;
         name = name.Trim();
-        const int start = 512;
-        var origin = new Point(Math.Round(level.X - start / 2.0), Math.Round(level.Y - start / 2.0));
-        var canvas = new PaintCanvas(start, start, Matrix.CreateTranslation(origin.X, origin.Y), canGrow: true);
+        var origin = new Point(Math.Round(level.X), Math.Round(level.Y));
+        var canvas = new PaintCanvas(Matrix.CreateTranslation(origin.X, origin.Y));
         // New images go to the gameplay layer.
         SetSession(canvas, Array.Empty<ImageElement>(), Layers.GetFactor(Layers.Default), name);
         _editor.StatusText = Loc.F("Painting '{0}': paint anywhere, then press Apply.", name);
@@ -227,6 +232,8 @@ public sealed partial class PaintViewModel : ObservableObject
     /// <summary>Edit Image (Inspector, Hierarchy): the selected images, merged into one when there are several.</summary>
     public async Task EditSelectionAsync()
     {
+        if (IsApplying)
+            return;
         var images = _editor.GetTopmostSelection().OfType<ImageElement>().ToList();
         if (images.Count == 0)
             images = _editor.Selection.OfType<ImageElement>().ToList();
@@ -277,16 +284,13 @@ public sealed partial class PaintViewModel : ObservableObject
         {
             var (image, asset) = assets[0];
             int w = asset.Width, h = asset.Height;
-            if (w > PaintCanvas.MaxSize || h > PaintCanvas.MaxSize)
-            {
-                await AppServices.Dialogs.ShowMessageAsync(Loc.T("Edit Image"), Loc.F("'{0}' is {1}×{2}; the Brush edits images up to {3}×{4}.", image.ClassName, w, h, PaintCanvas.MaxSize, PaintCanvas.MaxSize), MessageKind.Warning);
-                return false;
-            }
             var (a, b, c, d) = image.GetBasis();
             var o = image.ParentWorldPosition;
             var toLevel = new Matrix(a / w, b / w, c / h, d / h, o.X + image.X, o.Y + image.Y);
-            canvas = new PaintCanvas(w, h, toLevel, canGrow: image.IsAxisAligned);
-            canvas.Load(Rasterize(w, h, ctx => asset.Draw(ctx, new Rect(0, 0, w, h))));
+            var bounds = new PixelRect(0, 0, w, h);
+            canvas = new PaintCanvas(toLevel, bounds);
+            canvas.Load(new[] { new Rect(0, 0, w, h) }, region => Rasterize(region.Width, region.Height,
+                ctx => asset.Draw(ctx, new Rect(-region.X, -region.Y, w, h))));
         }
         else
         {
@@ -303,21 +307,24 @@ public sealed partial class PaintViewModel : ObservableObject
             }
             minX = Math.Floor(minX); minY = Math.Floor(minY);
             int w = Math.Max(1, (int)Math.Ceiling(maxX - minX)), h = Math.Max(1, (int)Math.Ceiling(maxY - minY));
-            if (w > PaintCanvas.MaxSize || h > PaintCanvas.MaxSize)
+            var bounds = new PixelRect(0, 0, w, h);
+            canvas = new PaintCanvas(Matrix.CreateTranslation(minX, minY), bounds);
+            var sources = assets.Where(t => t.Image.Color.A > 0).Select(t =>
             {
-                await AppServices.Dialogs.ShowMessageAsync(Loc.T("Edit Image"), Loc.F("Merged, these images cover {0}×{1}; the Brush makes images up to {2}×{3}.", w, h, PaintCanvas.MaxSize, PaintCanvas.MaxSize), MessageKind.Warning);
-                return false;
-            }
-            canvas = new PaintCanvas(w, h, Matrix.CreateTranslation(minX, minY), canGrow: true);
-            canvas.Load(Rasterize(w, h, ctx =>
+                var o = t.Image.ParentWorldPosition;
+                var (a, b, c, d) = t.Image.GetBasis();
+                var matrix = new Matrix(a, b, c, d, o.X + t.Image.X - minX, o.Y + t.Image.Y - minY);
+                var extent = new Rect(0, 0, 1, 1).TransformToAABB(matrix);
+                return (t.Image, t.Asset, Matrix: matrix, Bounds: extent);
+            }).ToArray();
+            canvas.Load(sources.Select(t => t.Bounds), region => Rasterize(region.Width, region.Height, ctx =>
             {
-                foreach (var (image, asset) in assets)
+                var cell = new Rect(region.X, region.Y, region.Width, region.Height);
+                foreach (var (image, asset, matrix, extent) in sources)
                 {
-                    var o = image.ParentWorldPosition;
-                    var (a, b, c, d) = image.GetBasis();
-                    var unit = new Matrix(a, b, c, d, o.X + image.X - minX, o.Y + image.Y - minY);
-                    if (image.Color.A == 0)
+                    if (!extent.Intersects(cell))
                         continue;
+                    var unit = matrix * Matrix.CreateTranslation(-region.X, -region.Y);
                     // The tint is baked into the merged image.
                     var tinted = TintCache.NeedsTint(image.Color) ? TintCache.Get(asset.Bitmap, image.Color) : null;
                     using (ctx.PushTransform(unit))
@@ -398,7 +405,7 @@ public sealed partial class PaintViewModel : ObservableObject
     /// <summary>Shape tools: fills (or erases) a closed shape given in level space. One undo step, like a stroke.</summary>
     public void FillShape(IReadOnlyList<Point> level)
     {
-        if (Canvas == null || level.Count < 3)
+        if (Canvas == null || IsApplying || level.Count < 3)
             return;
         if (IsStroking)
             EndStroke();
@@ -414,6 +421,8 @@ public sealed partial class PaintViewModel : ObservableObject
     {
         if (Canvas == null)
             return false;
+        if (IsApplying)
+            return true;
         if (Canvas.Undo())
         {
             OnPropertyChanged(nameof(SessionTitle));
@@ -437,120 +446,133 @@ public sealed partial class PaintViewModel : ObservableObject
         if (IsStroking)
             EndStroke();
 
-        var choice = await AskApplyAsync();
-        if (choice == ApplyChoice.Cancel)
+        var regions = canvas.ExportRegions(keepOriginal: !IsNew && !IsMerge);
+        if (regions.Count == 0)
+        {
+            await AppServices.Dialogs.ShowMessageAsync(Loc.T("Brush"), Loc.T("Nothing has been painted yet."), MessageKind.Info);
+            return;
+        }
+
+        bool split = regions.Count > 1;
+        var choice = await AskApplyAsync(regions.Count);
+        if (choice == ApplyChoice.Cancel || Canvas != canvas)
             return;
 
-        // What is kept: everything painted, plus the edited image's own area.
-        var content = canvas.ContentBounds();
-        PixelRect crop;
-        if (IsNew || IsMerge)
-        {
-            if (content is not { } c)
-            {
-                await AppServices.Dialogs.ShowMessageAsync(Loc.T("Brush"), Loc.T("Nothing has been painted yet."), MessageKind.Info);
-                return;
-            }
-            crop = c;
-        }
-        else
-        {
-            crop = content is { } c ? canvas.Original.Union(c) : canvas.Original;
-        }
-
-        string name;
-        if (IsNew)
-        {
-            name = NewName;
-        }
-        else if (choice == ApplyChoice.Duplicate)
+        string name = IsNew ? NewName : Targets[0].ClassName;
+        if (choice == ApplyChoice.Duplicate)
         {
             var newName = await AppServices.Dialogs.PromptAsync(Loc.T("Save as Duplicate"), Loc.T("Name of the new image:"),
-                NextFreeName(Targets[0].ClassName), ValidateName, Loc.T("Save"));
-            if (string.IsNullOrWhiteSpace(newName))
+                NextFreeName(name), ValidateName, Loc.T("Save"));
+            if (string.IsNullOrWhiteSpace(newName) || Canvas != canvas)
                 return;
             name = newName.Trim();
         }
-        else
-        {
-            name = Targets[0].ClassName;
-        }
 
         var textures = _editor.Context.Textures;
+        var fs = AppServices.FileSystem;
+        bool replace = !IsNew && choice == ApplyChoice.Apply && !split;
+        var saved = new List<(string Name, string Path, byte[]? Previous)>();
         try
         {
-            byte[] png = canvas.EncodePng(crop);
-            var entry = textures.Find(name);
-            string path = entry is { IsAnimated: false } existing && existing.Extension.Equals(".png", StringComparison.OrdinalIgnoreCase)
-                ? existing.Path
-                : VPath.Combine(_editor.Project.TexturesFolder, name + ".png");
-            await AppServices.FileSystem.CreateDirectoryAsync(VPath.GetDirectory(path));
-            await AppServices.FileSystem.WriteAllBytesAsync(path, png);
-            textures.Invalidate(name);
+            await fs.CreateDirectoryAsync(_editor.Project.TexturesFolder);
+            int suffix = 1;
+            foreach (var region in regions)
+            {
+                string part = name;
+                string path = VPath.Combine(_editor.Project.TexturesFolder, part + ".png");
+                if (replace && textures.Find(name) is { IsAnimated: false } existing &&
+                    existing.Extension.Equals(".png", StringComparison.OrdinalIgnoreCase))
+                {
+                    path = existing.Path;
+                }
+                else
+                {
+                    while (saved.Any(t => t.Name.Equals(part, StringComparison.OrdinalIgnoreCase)) ||
+                           (!replace && textures.Find(part) != null) || await fs.FileExistsAsync(path))
+                    {
+                        part = $"{name}_{suffix++:00}";
+                        path = VPath.Combine(_editor.Project.TexturesFolder, part + ".png");
+                    }
+                }
+
+                byte[] png = canvas.EncodePng(region);
+                var previous = replace && await fs.FileExistsAsync(path) ? await fs.ReadAllBytesAsync(path) : null;
+                saved.Add((part, path, previous));
+                await fs.WriteAllBytesAsync(path, png);
+                textures.Invalidate(part);
+            }
+
             await textures.RefreshIndexAsync();
-            await textures.GetAsync(name);
         }
         catch (Exception ex)
         {
+            foreach (var texture in saved)
+            {
+                try
+                {
+                    if (texture.Previous != null)
+                        await fs.WriteAllBytesAsync(texture.Path, texture.Previous);
+                    else
+                        await fs.DeleteFileAsync(texture.Path);
+                    textures.Invalidate(texture.Name);
+                }
+                catch (Exception rollbackError)
+                {
+                    System.Diagnostics.Debug.WriteLine("[Brush] " + rollbackError.Message);
+                }
+            }
             await AppServices.Dialogs.ShowMessageAsync(Loc.T("Brush"), Loc.F("Could not save '{0}.png': {1}", name, ex.Message), MessageKind.Error);
             return;
         }
 
-        var origin = canvas.CanvasToLevel.Transform(new Point(crop.X, crop.Y));
+        bool isNew = IsNew;
+        bool merged = IsMerge;
+        var primary = isNew ? new ImageElement() : Targets[0];
+        var parent = primary.Parent;
+        var parentPosition = primary.ParentWorldPosition;
+        var images = new List<SceneElement>(regions.Count);
+        var transform = canvas.CanvasToLevel;
         _editor.BeginGesture();
         try
         {
-            if (IsNew)
+            for (int i = 0; i < regions.Count; i++)
             {
-                var image = new ImageElement
-                {
-                    Name = name,
-                    X = Math.Round(origin.X),
-                    Y = Math.Round(origin.Y),
-                    Width = crop.Width,
-                    Height = crop.Height,
-                    NativeWidth = crop.Width,
-                    NativeHeight = crop.Height,
-                };
+                var crop = regions[i];
+                var origin = transform.Transform(new Point(crop.X, crop.Y));
+                var image = i == 0 ? primary : (ImageElement)primary.Clone(keepIds: false);
+                image.ClassName = saved[i].Name;
+                image.NativeWidth = crop.Width;
+                image.NativeHeight = crop.Height;
                 image.AutoSize = false;
-                _editor.Document.Insert(image, null);
-                _editor.RaiseStructureChanged();
-                _editor.Select(image);
-            }
-            else
-            {
-                var primary = Targets[0];
-                var parent = primary.ParentWorldPosition;
-                if (IsMerge)
+                if (isNew || merged || crop != canvas.Original)
                 {
-                    primary.Rotation = 0;
-                    primary.Skew = 0;
-                    primary.FlipX = false;
-                    primary.FlipY = false;
-                    primary.Color = Colors.White; // baked in
+                    image.X = Math.Round(origin.X - parentPosition.X, 3);
+                    image.Y = Math.Round(origin.Y - parentPosition.Y, 3);
+                    image.Width = crop.Width * Math.Sqrt(transform.M11 * transform.M11 + transform.M12 * transform.M12);
+                    image.Height = crop.Height * Math.Sqrt(transform.M21 * transform.M21 + transform.M22 * transform.M22);
                 }
-                if (IsMerge || canvas.Original != crop)
+                if (merged)
                 {
-                    // Axis-aligned result: scale of the canvas on each axis.
-                    double sx = canvas.CanvasToLevel.M11, sy = canvas.CanvasToLevel.M22;
-                    if (IsMerge || primary.IsAxisAligned)
-                    {
-                        primary.X = Math.Round(origin.X - parent.X, 3);
-                        primary.Y = Math.Round(origin.Y - parent.Y, 3);
-                        primary.Width = crop.Width * sx;
-                        primary.Height = crop.Height * sy;
-                    }
+                    image.Rotation = 0;
+                    image.Skew = 0;
+                    image.FlipX = false;
+                    image.FlipY = false;
+                    image.Color = Colors.White;
                 }
-                primary.ClassName = name;
-                primary.NativeWidth = crop.Width;
-                primary.NativeHeight = crop.Height;
-                primary.AutoSize = false;
-                foreach (var other in Targets.Skip(1))
-                    _editor.Document.Remove(other);
-                if (Targets.Count > 1)
-                    _editor.RaiseStructureChanged();
-                _editor.Select(primary);
+                if (i > 0)
+                {
+                    image.Dynamics.Clear();
+                    image.SurfaceOwner = 0;
+                    _editor.Document.Insert(image, parent, _editor.Document.SiblingsOf(primary).IndexOf(primary) + i);
+                }
+                else if (isNew)
+                    _editor.Document.Insert(image, null);
+                images.Add(image);
             }
+            foreach (var other in Targets.Skip(1))
+                _editor.Document.Remove(other);
+            _editor.RaiseStructureChanged();
+            _editor.Select(images);
             _editor.MarkChanged();
         }
         finally
@@ -558,23 +580,24 @@ public sealed partial class PaintViewModel : ObservableObject
             _editor.EndGesture();
         }
 
-        bool merged = IsMerge;
-        bool newFile = IsNew || choice == ApplyChoice.Duplicate;
         Reset();
-        // A new PNG shows up (selected) in the Project Window's textures.
-        if (newFile && _editor.ProjectWindow.Context == PwContext.Textures)
+        if (!replace && _editor.ProjectWindow.Context == PwContext.Textures)
         {
             await _editor.ProjectWindow.ReloadAsync();
-            if (_editor.Context.Textures.Find(name) is { } added)
-                await _editor.ProjectWindow.RevealNewAsync(new[] { added.FileName });
+            await _editor.ProjectWindow.RevealNewAsync(saved.Select(t => textures.Find(t.Name)?.FileName)
+                .OfType<string>().ToArray());
         }
         _editor.SelectTool(EditorTool.Move);
-        _editor.StatusText = merged ? Loc.F("Merged into '{0}.png'.", name) : Loc.F("Saved '{0}.png'.", name);
+        _editor.StatusText = split ? Loc.F("Saved painting as {0} PNGs.", regions.Count)
+            : merged ? Loc.F("Merged into '{0}.png'.", saved[0].Name)
+            : Loc.F("Saved '{0}.png'.", saved[0].Name);
     }
 
-    private async Task<ApplyChoice> AskApplyAsync()
+    private async Task<ApplyChoice> AskApplyAsync(int count)
     {
-        string message = IsNew
+        string message = count > 1
+            ? Loc.F("Save the painting as {0} new PNGs and place them together in the level?", count)
+            : IsNew
             ? Loc.F("Save the painting as '{0}.png' and place it in the level?", NewName)
             : IsMerge
                 ? Loc.F("Apply writes the merged image into '{0}.png' (every level using it changes) and removes the other {1} image(s). Save as Duplicate writes a new PNG instead.", Targets[0].ClassName, Targets.Count - 1)

@@ -120,6 +120,7 @@ public sealed partial class KeybindsViewModel : DialogViewModel
                 ("«" + Loc.T("Mouse wheel") + "»", "Zoom at the pointer"),
                 ("«Shift» + " + drag, "Pan faster"),
                 ("«F»", "Frame the selection"),
+                ("«Ctrl» + «Alt» + «F»", "Move To View"),
                 ("«RMB» " + click, "Create menu")),
             Section("Selection",
                 ("«LMB» " + click, "Select"),

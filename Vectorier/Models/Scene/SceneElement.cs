@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Xml.Linq;
 using Avalonia;
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Vectorier.Models.Scene;
@@ -142,6 +143,10 @@ public abstract partial class SceneElement : ObservableObject
     public virtual bool NameEditable => true;
     public virtual bool SupportsDynamics => true;
 
+    public bool SupportsColor => this is ImageElement or AnimationElement or ObjectElement;
+
+    [ObservableProperty] private Color _color = Colors.White;
+
     /// <summary>Transformations the element runs that are not its own (an Object instance: its definition's).</summary>
     public virtual IReadOnlyList<DynamicTransformation> InheritedDynamics => Array.Empty<DynamicTransformation>();
 
@@ -273,6 +278,7 @@ public abstract partial class SceneElement : ObservableObject
 
     protected virtual void CopyTo(SceneElement target)
     {
+        target.Color = Color;
         target.Name = Name;
         target.X = X;
         target.Y = Y;

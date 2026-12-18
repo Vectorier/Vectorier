@@ -398,6 +398,7 @@ public partial class EditorView : UserControl
         {
             switch (e.Key)
             {
+                case Key.F when mods == (KeyModifiers.Control | KeyModifiers.Alt): _vm.MoveToViewCommand.Execute(null); break;
                 case Key.Z when shift: _vm.Redo(); break;
                 case Key.Z: _vm.Undo(); break;
                 case Key.Y: _vm.Redo(); break;

@@ -42,6 +42,8 @@ public partial class SceneView
             return false;
         e.Handled = true;
         var paint = _editor.Paint;
+        if (paint.IsApplying)
+            return true;
         if (!paint.IsActive)
         {
             _mode = InteractionMode.None;
@@ -274,9 +276,12 @@ public partial class SceneView
         if (paint?.Canvas is not { } canvas)
             return;
         var toScreen = canvas.CanvasToLevel * viewport.LevelToScreen(PaintGroup(paint));
-        var bitmap = canvas.GetBitmap();
+        var visible = new Rect(viewport.Size).TransformToAABB(toScreen.Invert()).Inflate(2);
         using (context.PushTransform(toScreen))
-            context.DrawImage(bitmap, new Rect(0, 0, canvas.Width, canvas.Height), new Rect(0, 0, canvas.Width, canvas.Height));
+        {
+            foreach (var (area, bitmap) in canvas.VisibleTiles(visible))
+                context.DrawImage(bitmap, new Rect(0, 0, area.Width, area.Height), new Rect(area.X, area.Y, area.Width, area.Height));
+        }
 
         // Outline of what will be saved: exactly what has been painted (plus the edited image's own area), so it
         // grows with the paint and shrinks back on undo. When clipping, the image's own outline too.

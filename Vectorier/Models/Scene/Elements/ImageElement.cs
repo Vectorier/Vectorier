@@ -1,6 +1,5 @@
 using System;
 using Avalonia;
-using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Vectorier.Models.Scene;
@@ -41,7 +40,6 @@ public sealed partial class ImageElement : SceneElement
     [ObservableProperty] private bool _flipY;
     [ObservableProperty] private ImageType _imageType = ImageType.None;
     [ObservableProperty] private ImageDepth _depth = ImageDepth.Middle;
-    [ObservableProperty] private Color _color = Colors.White;
 
     /// <summary>NativeX/NativeY from the XML (texture size). 0 when unknown.</summary>
     public int NativeWidth { get; set; }
@@ -188,7 +186,6 @@ public sealed partial class ImageElement : SceneElement
         t.FlipY = FlipY;
         t.ImageType = ImageType;
         t.Depth = Depth;
-        t.Color = Color;
         t.NativeWidth = NativeWidth;
         t.NativeHeight = NativeHeight;
         t.AutoSize = AutoSize;

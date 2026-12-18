@@ -86,6 +86,7 @@
                 <MenuItem Header="{l:Tr 'Du_plicate'}" Command="{Binding DuplicateCommand}" InputGesture="Ctrl+D">
                     <MenuItem.Icon><PathIcon Data="{StaticResource Icon.Duplicate}" /></MenuItem.Icon>
                 </MenuItem>
+                <MenuItem Header="{l:Tr 'Move To View'}" Command="{Binding MoveToViewCommand}" InputGesture="Ctrl+Alt+F" />
                 <MenuItem Header="{l:Tr 'Select _All'}" Command="{Binding SelectAllCommand}" InputGesture="Ctrl+A" />
                 <MenuItem Header="{l:Tr '_Group'}" Command="{Binding GroupCommand}" InputGesture="Ctrl+G">
                     <MenuItem.Icon><PathIcon Data="{StaticResource Icon.Group}" /></MenuItem.Icon>

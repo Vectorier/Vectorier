@@ -230,12 +230,17 @@ public partial class SceneView
 
         if (Tool == EditorTool.Rect)
         {
-            var b = Renderer.ScreenBounds(viewport, _editor.GetTopmostSelection());
+            var (b, toScreen) = RectFrame(viewport, _editor.GetTopmostSelection());
             if (b.Width <= 0 && b.Height <= 0)
                 return;
             var pen = new Pen(new SolidColorBrush(FreeColor), 1.5);
-            foreach (var c in new[] { b.TopLeft, b.TopRight, b.BottomRight, b.BottomLeft })
+            var corners = new[] { b.TopLeft, b.TopRight, b.BottomRight, b.BottomLeft };
+            for (int i = 0; i < corners.Length; i++)
+            {
+                var c = corners[i].Transform(toScreen);
+                context.DrawLine(HandlePen, c, corners[(i + 1) % corners.Length].Transform(toScreen));
                 context.DrawEllipse(Brushes.White, pen, c, 4.5, 4.5);
+            }
             if (TryGetGizmo(viewport, out var o, out _, out _))
             {
                 context.DrawEllipse(null, pen, o, 5, 5);

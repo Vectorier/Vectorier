@@ -61,6 +61,7 @@ public sealed partial class SceneView
     private TransformMemento? _memento;
     private RectHandle _rectHandle;
     private Rect _rectStart;
+    private Matrix _rectToScreen;
     private char _axis; // 'X', 'Y' or '\0' for modal transforms
     private bool _altStampArmed;
 
@@ -275,9 +276,10 @@ public sealed partial class SceneView
             if (zone != RectHandle.None && (mods & KeyModifiers.Alt) == 0)
             {
                 _rectHandle = zone;
-                _rectStart = Renderer.ScreenBounds(Viewport, _editor.GetTopmostSelection());
-                _pivotScreen = _rectStart.Center;
-                BeginTransform(InteractionMode.RectTransform, _editor.GetTopmostSelection());
+                var targets = _editor.GetTopmostSelection();
+                (_rectStart, _rectToScreen) = RectFrame(Viewport, targets);
+                _pivotScreen = _rectStart.Center.Transform(_rectToScreen);
+                BeginTransform(InteractionMode.RectTransform, targets);
                 return;
             }
         }

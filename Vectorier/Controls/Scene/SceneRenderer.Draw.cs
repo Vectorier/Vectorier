@@ -31,7 +31,7 @@ public partial class SceneRenderer
 
     /// <param name="mode">
     /// Editor draws everything the eye toggles allow. Game draws what the game shows (no gameplay overlays, eye
-    /// toggles ignored). Thumbnail draws only images (from Objects and Images).
+    /// toggles ignored). Thumbnail draws sprites and models.
     /// </param>
     public void Render(DrawingContext context, SceneViewport viewport, SceneRenderMode mode, Action<DrawingContext>? afterGameplay = null)
     {
@@ -60,7 +60,7 @@ public partial class SceneRenderer
                             continue;
                         break;
                     default:
-                        if (item.IsOverlay || item.Element is not (ImageElement or ModelElement))
+                        if (item.IsOverlay || item.Element is not (ImageElement or AnimationElement or ModelElement))
                             continue;
                         break;
                 }
@@ -152,7 +152,7 @@ public partial class SceneRenderer
 
         var (a, b, c, d) = image.GetBasis();
         var local = new Matrix(a, b, c, d, o.X + image.X, o.Y + image.Y);
-        return DrawTexture(context, entry, size.Width, local * m, image.Color, seconds);
+        return DrawTexture(context, entry, size.Width, local * m, item.SpriteColor, seconds);
     }
 
     /// <summary>
@@ -225,7 +225,7 @@ public partial class SceneRenderer
         if (textures.TryGetSize(entry) is not { } size)
             return false;
         var local = new Matrix(e.Width, 0, 0, e.Height, o.X + e.X, o.Y + e.Y);
-        return DrawTexture(context, entry, size.Width, local * m, Colors.White, seconds);
+        return DrawTexture(context, entry, size.Width, local * m, e is AnimationElement ? item.SpriteColor : Colors.White, seconds);
     }
 
     /// <summary>Draws a texture mapped onto the unit square transformed by <paramref name="unitToScreen"/>.</summary>
@@ -416,7 +416,7 @@ public partial class SceneRenderer
                     if (asset != null)
                     {
                         var local = new Matrix(asset.Width, 0, 0, asset.Height, center.X - asset.Width / 2.0, center.Y - asset.Height / 2.0);
-                        DrawAsset(context, asset, local * m, Colors.White, seconds);
+                        DrawAsset(context, asset, local * m, e is AnimationElement ? item.SpriteColor : Colors.White, seconds);
                         return asset.IsAnimated;
                     }
                     var sc = center.Transform(m);

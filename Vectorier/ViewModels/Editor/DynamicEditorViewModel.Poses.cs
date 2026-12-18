@@ -16,7 +16,7 @@ public partial class DynamicEditorViewModel
             Width = e.Width,
             Height = e.Height,
             Rotation = e is ImageElement image ? image.Rotation : 0,
-            Color = e is ImageElement img ? img.Color : Colors.White,
+            Color = e.SupportsColor ? e.Color : Colors.White,
             SupportX = 0.5,
             SupportY = 0.5,
             Ease = EasePreset.Linear,
@@ -69,10 +69,9 @@ public partial class DynamicEditorViewModel
                     }
                 }
                 if (e is ImageElement image)
-                {
                     image.Rotation = pose.Rotation;
-                    image.Color = pose.Color;
-                }
+                if (e.SupportsColor)
+                    e.Color = pose.Color;
             }
         }
         finally

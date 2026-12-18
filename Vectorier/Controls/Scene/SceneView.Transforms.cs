@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Input;
 using Vectorier.Models.Scene;
@@ -16,6 +17,37 @@ public partial class SceneView
         var level = Viewport.ScreenToLevel(screen, group);
         var parent = element.ParentWorldPosition;
         return new Point(level.X - parent.X, level.Y - parent.Y);
+    }
+
+    private void MoveSelectionToView()
+    {
+        if (_editor == null || Renderer == null || IsGameView || IsTransforming || _editor.Paint.IsActive)
+            return;
+        var targets = _editor.GetTopmostSelection();
+        if (targets.Count == 0)
+            return;
+
+        var center = Renderer.ScreenBounds(Viewport, targets).Center;
+        var delta = (Vector)(new Point(Bounds.Width / 2, Bounds.Height / 2) - center);
+        if (delta.Length < 1e-6)
+            return;
+
+        _editor.BeginGesture();
+        try
+        {
+            foreach (var element in targets)
+            {
+                var move = delta * PixelsToLevel(element);
+                double x = element.X + move.X;
+                double y = element.Y + move.Y;
+                element.X = element.IntegerTransform ? Math.Round(x) : x;
+                element.Y = element.IntegerTransform ? Math.Round(y) : y;
+            }
+        }
+        finally
+        {
+            _editor.EndGesture();
+        }
     }
 
     private double PixelsToLevel(SceneElement element) => 1 / (Zoom * Renderer!.GroupFor(element).FrameScale);
@@ -173,7 +205,7 @@ public partial class SceneView
     /// </summary>
     private (double Width, double Height) ScaledSize()
     {
-        if (_editor is { IsLocalMode: true } && _targets is [ImageElement { IsAxisAligned: false } image])
+        if (_editor is { IsLocalMode: true } && _targets is [ImageElement image])
         {
             var (a, b, c, d) = image.GetBasis();
             return (Math.Sqrt(a * a + b * b), Math.Sqrt(c * c + d * d));
@@ -256,11 +288,14 @@ public partial class SceneView
 
         // Resize: the opposite edge / corner stays fixed.
         var r = _rectStart;
+        pos = _rectToScreen.Invert().Transform(pos);
+        var press = _rectToScreen.Invert().Transform(_pressScreen);
+        var drag = pos - press;
         double left = r.Left, right = r.Right, top = r.Top, bottom = r.Bottom;
-        if ((_rectHandle & RectHandle.Left) != 0) left = Math.Min(pos.X, right - 1);
-        if ((_rectHandle & RectHandle.Right) != 0) right = Math.Max(pos.X, left + 1);
-        if ((_rectHandle & RectHandle.Top) != 0) top = Math.Min(pos.Y, bottom - 1);
-        if ((_rectHandle & RectHandle.Bottom) != 0) bottom = Math.Max(pos.Y, top + 1);
+        if ((_rectHandle & RectHandle.Left) != 0) left = Math.Min(left + drag.X, right - 1);
+        if ((_rectHandle & RectHandle.Right) != 0) right = Math.Max(right + drag.X, left + 1);
+        if ((_rectHandle & RectHandle.Top) != 0) top = Math.Min(top + drag.Y, bottom - 1);
+        if ((_rectHandle & RectHandle.Bottom) != 0) bottom = Math.Max(bottom + drag.Y, top + 1);
 
         double sx = r.Width > 0.5 ? (right - left) / r.Width : 1;
         double sy = r.Height > 0.5 ? (bottom - top) / r.Height : 1;
@@ -284,14 +319,52 @@ public partial class SceneView
         }
         if (ctrl)
             (sx, sy) = SnapScale(sx, sy);
-        ScaleTargets(anchor, sx, sy, ctrl);
+        var screenAnchor = anchor.Transform(_rectToScreen);
+        if (_editor is { IsLocalMode: true } && _targets is [ImageElement image] && _rectToScreen != Matrix.Identity)
+        {
+            _editor.Dynamics.NoteTransform(DynamicTransformKind.Scale);
+            var pivot = LevelPointFor(image, screenAnchor);
+            var offset = new Point(image.X - pivot.X, image.Y - pivot.Y);
+            var axes = new Matrix(_rectToScreen.M11, _rectToScreen.M12, _rectToScreen.M21, _rectToScreen.M22, 0, 0);
+            var delta = offset.Transform(axes.Invert());
+            var scaled = new Point(delta.X * sx, delta.Y * sy).Transform(axes);
+            image.X = pivot.X + scaled.X;
+            image.Y = pivot.Y + scaled.Y;
+            image.Width *= sx;
+            image.Height *= sy;
+        }
+        else
+        {
+            ScaleTargets(screenAnchor, sx, sy, ctrl);
+        }
+    }
+
+    private (Rect Bounds, Matrix ToScreen) RectFrame(SceneViewport viewport, List<SceneElement> targets)
+    {
+        if (_editor is { IsLocalMode: true } && targets is [ImageElement image])
+        {
+            var corners = Renderer!.ScreenCorners(viewport, image);
+            var x = (Vector)(corners[1] - corners[0]);
+            var y = (Vector)(corners[3] - corners[0]);
+            if (x.Length > 0.001 && y.Length > 0.001)
+            {
+                var u = x / x.Length;
+                var v = y / y.Length;
+                var matrix = new Matrix(u.X, u.Y, v.X, v.Y, corners[0].X, corners[0].Y);
+                if (matrix.HasInverse)
+                    return (new Rect(0, 0, x.Length, y.Length), matrix);
+            }
+        }
+        return (Renderer!.ScreenBounds(viewport, targets), Matrix.Identity);
     }
 
     private RectHandle RectZone(Point pos)
     {
         if (_editor == null || Renderer == null)
             return RectHandle.None;
-        var b = Renderer.ScreenBounds(Viewport, _editor.GetTopmostSelection());
+        var (b, toScreen) = RectFrame(Viewport, _editor.GetTopmostSelection());
+        var screen = pos;
+        pos = pos.Transform(toScreen.Invert());
         if (b.Width <= 0 && b.Height <= 0)
             return RectHandle.None;
 
@@ -301,14 +374,18 @@ public partial class SceneView
         bool withinX = pos.X >= b.Left - edge && pos.X <= b.Right + edge;
         bool withinY = pos.Y >= b.Top - edge && pos.Y <= b.Bottom + edge;
 
-        foreach (var (cp, h) in new[] { (b.TopLeft, RectHandle.Left | RectHandle.Top), (b.TopRight, RectHandle.Right | RectHandle.Top), (b.BottomLeft, RectHandle.Left | RectHandle.Bottom), (b.BottomRight, RectHandle.Right | RectHandle.Bottom) })
+        double closest = double.PositiveInfinity;
+        var cornerHandle = RectHandle.None;
+        foreach (var (point, handle) in new[] { (b.TopLeft, RectHandle.Left | RectHandle.Top), (b.TopRight, RectHandle.Right | RectHandle.Top), (b.BottomLeft, RectHandle.Left | RectHandle.Bottom), (b.BottomRight, RectHandle.Right | RectHandle.Bottom) })
         {
-            double dist = Math.Sqrt((pos.X - cp.X) * (pos.X - cp.X) + (pos.Y - cp.Y) * (pos.Y - cp.Y));
-            if (dist <= corner)
-                return h;
-            if (dist <= rotate && !b.Contains(pos))
-                return RectHandle.Rotate;
+            double dist = Distance(screen, point.Transform(toScreen));
+            if (dist < closest)
+                (closest, cornerHandle) = (dist, handle);
         }
+        if (closest <= corner)
+            return cornerHandle;
+        if (closest <= rotate && !b.Contains(pos))
+            return RectHandle.Rotate;
 
         var result = RectHandle.None;
         if (nearL && withinY) result |= RectHandle.Left;

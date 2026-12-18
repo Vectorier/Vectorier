@@ -201,6 +201,12 @@ public sealed class SceneXmlReader
 
     private void ReadCommon(SceneElement element, XElement x, AttributeReader reader, Action<XElement>? readStatic = null)
     {
+        if (element.SupportsColor && XmlHelpers.TryParseRgba(x.Attribute("Color")?.Value, out var attrColor))
+        {
+            reader.Consume("Color");
+            element.Color = attrColor;
+        }
+
         var properties = x.Element("Properties");
         if (properties != null)
         {
@@ -216,7 +222,12 @@ public sealed class SceneXmlReader
                                 string variant = item.Attribute("Variant")?.Value ?? "CommonMode";
                                 element.Selection = variant == "HunterMode" ? ModeSelection.HunterMode : ModeSelection.CommonMode;
                             }
-                            else if (readStatic != null && item.Name.LocalName is "StartColor" or "Matrix")
+                            else if (item.Name.LocalName == "StartColor" && element.SupportsColor &&
+                                     XmlHelpers.TryParseRgba(item.Attribute("Color")?.Value, out var color))
+                            {
+                                element.Color = color;
+                            }
+                            else if (readStatic != null && item.Name.LocalName == "Matrix")
                             {
                                 readStatic(item);
                             }
@@ -415,25 +426,8 @@ public sealed class SceneXmlReader
             image.Depth = depth == 0 ? ImageDepth.Front : depth == 1 ? ImageDepth.Back : ImageDepth.Middle;
         }
 
-        if (reader.Has("Color") && XmlHelpers.TryParseRgba(x.Attribute("Color")!.Value, out var attrColor))
-        {
-            reader.Consume("Color");
-            image.Color = attrColor;
-        }
-
         XElement? matrix = null;
-        ReadCommon(image, x, reader, item =>
-        {
-            if (item.Name.LocalName == "StartColor")
-            {
-                if (XmlHelpers.TryParseRgba(item.Attribute("Color")?.Value, out var color))
-                    image.Color = color;
-            }
-            else if (item.Name.LocalName == "Matrix")
-            {
-                matrix = item;
-            }
-        });
+        ReadCommon(image, x, reader, item => matrix = item);
 
         if (matrix != null)
         {

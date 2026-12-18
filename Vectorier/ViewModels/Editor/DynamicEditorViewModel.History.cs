@@ -89,7 +89,8 @@ public partial class DynamicEditorViewModel
             var now = Capture(e, frame);
             bool moved = Math.Abs(now.X - expected.X) > Eps || Math.Abs(now.Y - expected.Y) > Eps;
             bool sized = e.HasSize && (Math.Abs(now.Width - expected.Width) > Eps || Math.Abs(now.Height - expected.Height) > Eps);
-            bool styled = e is ImageElement && (Math.Abs(now.Rotation - expected.Rotation) > Eps || now.Color != expected.Color);
+            bool styled = e is ImageElement && Math.Abs(now.Rotation - expected.Rotation) > Eps
+                || e.SupportsColor && now.Color != expected.Color;
             if (!moved && !sized && !styled)
                 continue;
             if (!e.HasSize)

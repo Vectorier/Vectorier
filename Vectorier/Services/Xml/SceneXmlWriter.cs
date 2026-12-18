@@ -196,6 +196,8 @@ public sealed class SceneXmlWriter
 
         var properties = new XElement("Properties");
         var staticElement = new XElement("Static");
+        if (element.SupportsColor && element.Color != Colors.White)
+            staticElement.Add(new XElement("StartColor", new XAttribute("Color", XmlHelpers.ToRgba(element.Color))));
 
         if (staticItems != null)
         {
@@ -320,9 +322,6 @@ public sealed class SceneXmlWriter
     {
         var x = new XElement("Image");
         var staticItems = new List<XElement>();
-
-        if (image.Color != Colors.White)
-            staticItems.Add(new XElement("StartColor", new XAttribute("Color", XmlHelpers.ToRgba(image.Color))));
 
         if (image.IsAxisAligned && !image.HasMatrix)
         {

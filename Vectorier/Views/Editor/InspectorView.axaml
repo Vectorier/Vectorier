@@ -86,6 +86,11 @@
                               SelectedItem="{Binding Selection}" ToolTip.Tip="{l:Tr 'Which game mode it appears in'}" />
                 </Grid>
 
+                <Grid Classes="row" ColumnDefinitions="90,*" IsVisible="{Binding HasColor}">
+                    <TextBlock Text="{l:Tr 'Color'}" />
+                    <ColorPicker Grid.Column="1" HorizontalAlignment="Left" Color="{Binding Color}" IsAlphaEnabled="True" />
+                </Grid>
+
                 <!-- Components -->
                 <ContentControl Content="{Binding Target}">
                     <ContentControl.DataTemplates>
@@ -137,26 +142,22 @@
                                     <TextBlock Classes="component-title" Text="{l:Tr 'Image'}" />
                                     <Grid Classes="row" ColumnDefinitions="90,*">
                                         <TextBlock Text="{l:Tr 'Type'}" />
-                                        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:InspectorViewModel.ImageTypes}" SelectedItem="{Binding ImageType}"
+                                        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:InspectorViewModel.ImageTypes}" SelectedItem="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).ImageType}"
                                                   ToolTip.Tip="{l:Tr 'None: default&#10;Static&#10;Vanishing: disappears on a trigger\'s None event&#10;Dynamic: plays its sprite sheet'}" />
                                     </Grid>
                                     <Grid Classes="row" ColumnDefinitions="90,*">
                                         <TextBlock Text="{l:Tr 'Depth'}" />
-                                        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:InspectorViewModel.ImageDepths}" SelectedItem="{Binding Depth}" />
-                                    </Grid>
-                                    <Grid Classes="row" ColumnDefinitions="90,*">
-                                        <TextBlock Text="{l:Tr 'Color'}" />
-                                        <ColorPicker Grid.Column="1" HorizontalAlignment="Left" Color="{Binding Color}" IsAlphaEnabled="True" />
+                                        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:InspectorViewModel.ImageDepths}" SelectedItem="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).Depth}" />
                                     </Grid>
                                     <Grid Classes="row" ColumnDefinitions="90,*">
                                         <TextBlock Text="{l:Tr 'Skew'}" />
-                                        <NumericUpDown Grid.Column="1" Value="{Binding Skew, Converter={x:Static c:DoubleToDecimalConverter.Instance}}"
+                                        <NumericUpDown Grid.Column="1" Value="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).Skew, Converter={x:Static c:DoubleToDecimalConverter.Instance}}"
                                                        FormatString="0.###" Increment="1" ShowButtonSpinner="False" ToolTip.Tip="{l:Tr 'Angle between the width and height axes'}" />
                                     </Grid>
                                     <Grid Classes="row" ColumnDefinitions="90,*,*">
                                         <TextBlock Text="{l:Tr 'Flip'}" />
-                                        <CheckBox Grid.Column="1" Content="{l:Tr 'X'}" IsChecked="{Binding FlipX}" />
-                                        <CheckBox Grid.Column="2" Content="{l:Tr 'Y'}" IsChecked="{Binding FlipY}" />
+                                        <CheckBox Grid.Column="1" Content="{l:Tr 'X'}" IsChecked="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).FlipX}" />
+                                        <CheckBox Grid.Column="2" Content="{l:Tr 'Y'}" IsChecked="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).FlipY}" />
                                     </Grid>
                                     <Button HorizontalAlignment="Stretch" Margin="0,6,0,0" Height="32" Click="OnEditImage"
                                             ToolTip.Tip="{l:Tr 'Paint on this image&#10;Several selected images are merged first'}">
@@ -188,7 +189,7 @@
                                         </StackPanel>
                                     </Button>
                                     <TextBlock Classes="label" Text="{l:Tr 'Content (XML)'}" />
-                                    <TextBox Text="{Binding ContentXml, UpdateSourceTrigger=LostFocus}" AcceptsReturn="True" TextWrapping="NoWrap"
+                                    <TextBox Text="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).ContentXml, UpdateSourceTrigger=LostFocus}" AcceptsReturn="True" TextWrapping="NoWrap"
                                              FontFamily="Cascadia Mono, Consolas, Menlo, monospace" FontSize="11" MinHeight="120" MaxHeight="320"
                                              Padding="6,4,6,20" />
                                 </StackPanel>
@@ -201,35 +202,35 @@
                                     <TextBlock Classes="component-title" Text="{l:Tr 'Area'}" />
                                     <Grid Classes="row" ColumnDefinitions="90,*">
                                         <TextBlock Text="{l:Tr 'Type'}" />
-                                        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:InspectorViewModel.AreaTypes}" SelectedItem="{Binding AreaType}" />
+                                        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:InspectorViewModel.AreaTypes}" SelectedItem="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).AreaType}" />
                                     </Grid>
-                                    <Grid Classes="row" ColumnDefinitions="90,*" IsVisible="{Binding AreaType, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Catch}">
+                                    <Grid Classes="row" ColumnDefinitions="90,*" IsVisible="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).AreaType, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Catch}">
                                         <TextBlock Text="{l:Tr 'Distance'}" />
-                                        <NumericUpDown Grid.Column="1" Value="{Binding Distance, Converter={x:Static c:IntToDecimalConverter.Instance}}" FormatString="0" />
+                                        <NumericUpDown Grid.Column="1" Value="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).Distance, Converter={x:Static c:IntToDecimalConverter.Instance}}" FormatString="0" />
                                     </Grid>
-                                    <Grid Classes="row" ColumnDefinitions="90,*,Auto" IsVisible="{Binding AreaType, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Trick}">
+                                    <Grid Classes="row" ColumnDefinitions="90,*,Auto" IsVisible="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).AreaType, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Trick}">
                                         <TextBlock Text="{l:Tr 'Trick'}" />
-                                        <TextBox Grid.Column="1" Text="{Binding ItemName, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="{l:Tr 'Trick name (TRICK_...)'}" />
+                                        <TextBox Grid.Column="1" Text="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).ItemName, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="{l:Tr 'Trick name (TRICK_...)'}" />
                                         <Button Grid.Column="2" Margin="4,0,0,0" Content="{l:Tr 'Select…'}" Click="OnSelectTrick" ToolTip.Tip="{l:Tr 'Pick a trick from the project'}" />
                                     </Grid>
-                                    <Grid Classes="row" ColumnDefinitions="90,*" IsVisible="{Binding AreaType, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Trick}">
+                                    <Grid Classes="row" ColumnDefinitions="90,*" IsVisible="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).AreaType, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Trick}">
                                         <TextBlock Text="{l:Tr 'Score'}" />
-                                        <NumericUpDown Grid.Column="1" Value="{Binding Score, Converter={x:Static c:IntToDecimalConverter.Instance}}" FormatString="0" />
+                                        <NumericUpDown Grid.Column="1" Value="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).AreaScore, Converter={x:Static c:IntToDecimalConverter.Instance}}" FormatString="0" />
                                     </Grid>
                                     <Button HorizontalAlignment="Stretch" Margin="0,6,0,0" Height="32" Click="OnPreviewMove"
-                                            IsVisible="{Binding AreaType, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Trick}">
+                                            IsVisible="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).AreaType, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Trick}">
                                         <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
                                             <PathIcon Data="{StaticResource Icon.Play}" />
                                             <TextBlock Text="{l:Tr 'Preview Animation'}" />
                                         </StackPanel>
                                     </Button>
-                                    <Grid Classes="row" ColumnDefinitions="90,*" IsVisible="{Binding AreaType, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Help}">
+                                    <Grid Classes="row" ColumnDefinitions="90,*" IsVisible="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).AreaType, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Help}">
                                         <TextBlock Text="{l:Tr 'Key'}" />
-                                        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:InspectorViewModel.HelpKeys}" SelectedItem="{Binding Key}" />
+                                        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:InspectorViewModel.HelpKeys}" SelectedItem="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).Key}" />
                                     </Grid>
-                                    <Grid Classes="row" ColumnDefinitions="90,*" IsVisible="{Binding AreaType, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Help}">
+                                    <Grid Classes="row" ColumnDefinitions="90,*" IsVisible="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).AreaType, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Help}">
                                         <TextBlock Text="{l:Tr 'Description'}" />
-                                        <TextBox Grid.Column="1" Text="{Binding Description, UpdateSourceTrigger=LostFocus}" />
+                                        <TextBox Grid.Column="1" Text="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).Description, UpdateSourceTrigger=LostFocus}" />
                                     </Grid>
                                 </StackPanel>
                             </Border>
@@ -250,7 +251,7 @@
                                     <TextBlock Classes="component-title" Text="{l:Tr 'Trapezoid'}" />
                                     <Grid Classes="row" ColumnDefinitions="90,*">
                                         <TextBlock Text="{l:Tr 'Type'}" />
-                                        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:InspectorViewModel.TrapezoidTypes}" SelectedItem="{Binding TrapezoidType}"
+                                        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:InspectorViewModel.TrapezoidTypes}" SelectedItem="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).TrapezoidType}"
                                                   ToolTip.Tip="{l:Tr '1 rises to the right, 2 rises to the left'}" />
                                     </Grid>
                                     <TextBlock Classes="dim" TextWrapping="Wrap" Text="{l:Tr 'Hold Ctrl while resizing to size freely.'}" />
@@ -275,7 +276,7 @@
                                         <TextBlock Text="{l:Tr 'Animation'}" />
                                         <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" MaxDropDownHeight="360"
                                                   ItemsSource="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).MoveNames}"
-                                                  SelectedItem="{Binding MoveName}" DropDownOpened="OnSpawnMoveOpened" DropDownClosed="OnSpawnMoveClosed"
+                                                  SelectedItem="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).MoveName}" DropDownOpened="OnSpawnMoveOpened" DropDownClosed="OnSpawnMoveClosed"
                                                   ToolTip.Tip="{l:Tr 'Starting move&#10;Picking one opens the preview to set the frame'}" />
                                         <Button Grid.Column="2" Classes="tool" Margin="2,0,0,0" Click="OnPickSpawnFrame" ToolTip.Tip="{l:Tr 'Pick the start frame'}">
                                             <PathIcon Data="{StaticResource Icon.Timeline}" />
@@ -283,11 +284,11 @@
                                     </Grid>
                                     <Grid Classes="row" ColumnDefinitions="90,*">
                                         <TextBlock Text="{l:Tr 'Start Frame'}" />
-                                        <NumericUpDown Grid.Column="1" Value="{Binding StartFrame, Converter={x:Static c:IntToDecimalConverter.Instance}}" FormatString="0" Minimum="0" />
+                                        <NumericUpDown Grid.Column="1" Value="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).StartFrame, Converter={x:Static c:IntToDecimalConverter.Instance}}" FormatString="0" Minimum="0" />
                                     </Grid>
                                     <Grid Classes="row" ColumnDefinitions="90,*">
                                         <TextBlock Text="{l:Tr 'Reverse'}" />
-                                        <CheckBox Grid.Column="1" IsChecked="{Binding Reverse}"
+                                        <CheckBox Grid.Column="1" IsChecked="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).Reverse}"
                                                   ToolTip.Tip="{l:Tr 'Start facing left'}" />
                                     </Grid>
                                     <Button HorizontalAlignment="Stretch" Margin="0,6,0,0" Height="32" Click="OnPreviewMove">
@@ -306,11 +307,11 @@
                                     <TextBlock Classes="component-title" Text="{l:Tr 'Model'}" />
                                     <Grid Classes="row" ColumnDefinitions="90,*">
                                         <TextBlock Text="{l:Tr 'Type'}" />
-                                        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:InspectorViewModel.ModelTypes}" SelectedItem="{Binding ModelType}" />
+                                        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:InspectorViewModel.ModelTypes}" SelectedItem="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).ModelType}" />
                                     </Grid>
                                     <Grid Classes="row" ColumnDefinitions="90,*">
                                         <TextBlock Text="{l:Tr 'Life Time'}" />
-                                        <NumericUpDown Grid.Column="1" Value="{Binding LifeTime, Converter={x:Static c:IntToDecimalConverter.Instance}}" FormatString="0" Minimum="0" />
+                                        <NumericUpDown Grid.Column="1" Value="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).LifeTime, Converter={x:Static c:IntToDecimalConverter.Instance}}" FormatString="0" Minimum="0" />
                                     </Grid>
                                 </StackPanel>
                             </Border>
@@ -322,19 +323,19 @@
                                     <TextBlock Classes="component-title" Text="{l:Tr 'Item'}" />
                                     <Grid Classes="row" ColumnDefinitions="90,*">
                                         <TextBlock Text="{l:Tr 'Type'}" />
-                                        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:InspectorViewModel.ItemTypes}" SelectedItem="{Binding ItemType}" />
+                                        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:InspectorViewModel.ItemTypes}" SelectedItem="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).ItemType}" />
                                     </Grid>
                                     <Grid Classes="row" ColumnDefinitions="90,*">
                                         <TextBlock Text="{l:Tr 'Score'}" />
-                                        <NumericUpDown Grid.Column="1" Value="{Binding Score, Converter={x:Static c:IntToDecimalConverter.Instance}}" FormatString="0" />
+                                        <NumericUpDown Grid.Column="1" Value="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).ItemScore, Converter={x:Static c:IntToDecimalConverter.Instance}}" FormatString="0" />
                                     </Grid>
                                     <Grid Classes="row" ColumnDefinitions="90,*">
                                         <TextBlock Text="{l:Tr 'Radius'}" />
-                                        <NumericUpDown Grid.Column="1" Value="{Binding Radius, Converter={x:Static c:DoubleToDecimalConverter.Instance}}" FormatString="0.###" Minimum="0" />
+                                        <NumericUpDown Grid.Column="1" Value="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).Radius, Converter={x:Static c:DoubleToDecimalConverter.Instance}}" FormatString="0.###" Minimum="0" />
                                     </Grid>
-                                    <Grid Classes="row" ColumnDefinitions="90,*" IsVisible="{Binding ItemType, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Coin}">
+                                    <Grid Classes="row" ColumnDefinitions="90,*" IsVisible="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).ItemType, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Coin}">
                                         <TextBlock Text="{l:Tr 'Group Id'}" />
-                                        <NumericUpDown Grid.Column="1" Value="{Binding GroupId, Converter={x:Static c:IntToDecimalConverter.Instance}}" FormatString="0" />
+                                        <NumericUpDown Grid.Column="1" Value="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).GroupId, Converter={x:Static c:IntToDecimalConverter.Instance}}" FormatString="0" />
                                     </Grid>
                                 </StackPanel>
                             </Border>
@@ -346,7 +347,7 @@
                                     <TextBlock Classes="component-title" Text="{l:Tr 'Animation'}" />
                                     <Grid Classes="row" ColumnDefinitions="90,*">
                                         <TextBlock Text="{l:Tr 'Type'}" />
-                                        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:InspectorViewModel.AnimationTypes}" SelectedItem="{Binding AnimationType}"
+                                        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:InspectorViewModel.AnimationTypes}" SelectedItem="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).AnimationType}"
                                                   ToolTip.Tip="{l:Tr 'Static: plays in place (e.g. papers)&#10;Moving: flies off along its arrow (e.g. birds)'}">
                                             <ComboBox.ItemTemplate>
                                                 <DataTemplate x:DataType="x:Int32">
@@ -355,16 +356,16 @@
                                             </ComboBox.ItemTemplate>
                                         </ComboBox>
                                     </Grid>
-                                    <Grid Classes="row" ColumnDefinitions="90,*,6,*" IsEnabled="{Binding AnimationType, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=1}">
+                                    <Grid Classes="row" ColumnDefinitions="90,*,6,*" IsEnabled="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).AnimationType, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=1}">
                                         <TextBlock Text="{l:Tr 'Acceleration'}" />
-                                        <NumericUpDown Grid.Column="1" Value="{Binding AccelerationX, Converter={x:Static c:DoubleToDecimalConverter.Instance}}"
+                                        <NumericUpDown Grid.Column="1" Value="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).AccelerationX, Converter={x:Static c:DoubleToDecimalConverter.Instance}}"
                                                        FormatString="0.####" Increment="0.01" ShowButtonSpinner="False" ToolTip.Tip="{l:Tr 'X'}" />
-                                        <NumericUpDown Grid.Column="3" Value="{Binding AccelerationUp, Converter={x:Static c:DoubleToDecimalConverter.Instance}}"
+                                        <NumericUpDown Grid.Column="3" Value="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).AccelerationUp, Converter={x:Static c:DoubleToDecimalConverter.Instance}}"
                                                        FormatString="0.####" Increment="0.01" ShowButtonSpinner="False" ToolTip.Tip="{l:Tr 'Y (up is positive)'}" />
                                     </Grid>
-                                    <Grid Classes="row" ColumnDefinitions="90,*" IsEnabled="{Binding AnimationType, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=1}">
+                                    <Grid Classes="row" ColumnDefinitions="90,*" IsEnabled="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).AnimationType, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=1}">
                                         <TextBlock Text="{l:Tr 'Time'}" />
-                                        <NumericUpDown Grid.Column="1" Value="{Binding Time, Converter={x:Static c:DoubleToDecimalConverter.Instance}}" FormatString="0.###" Minimum="0" ToolTip.Tip="{l:Tr 'Seconds before it disappears'}" />
+                                        <NumericUpDown Grid.Column="1" Value="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).Time, Converter={x:Static c:DoubleToDecimalConverter.Instance}}" FormatString="0.###" Minimum="0" ToolTip.Tip="{l:Tr 'Seconds before it disappears'}" />
                                     </Grid>
                                 </StackPanel>
                             </Border>
@@ -376,11 +377,11 @@
                                     <TextBlock Classes="component-title" Text="{l:Tr 'Particle'}" />
                                     <Grid Classes="row" ColumnDefinitions="90,*">
                                         <TextBlock Text="{l:Tr 'Type'}" />
-                                        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:InspectorViewModel.ParticleTypes}" SelectedItem="{Binding ParticleType}" />
+                                        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:InspectorViewModel.ParticleTypes}" SelectedItem="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).ParticleType}" />
                                     </Grid>
                                     <Grid Classes="row" ColumnDefinitions="90,*">
                                         <TextBlock Text="{l:Tr 'Frame'}" />
-                                        <NumericUpDown Grid.Column="1" Value="{Binding Frame, Converter={x:Static c:IntToDecimalConverter.Instance}}" FormatString="0" Minimum="0" />
+                                        <NumericUpDown Grid.Column="1" Value="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).Frame, Converter={x:Static c:IntToDecimalConverter.Instance}}" FormatString="0" Minimum="0" />
                                     </Grid>
                                 </StackPanel>
                             </Border>
@@ -391,7 +392,7 @@
                                 <StackPanel Spacing="4">
                                     <TextBlock Classes="component-title" Text="{l:Tr 'Comment'}" />
                                     <TextBlock Classes="dim" TextWrapping="Wrap" Text="{l:Tr 'Editor-only note; its text is its name. Saved as an XML comment the game ignores.'}" />
-                                    <TextBox Text="{Binding Name, UpdateSourceTrigger=LostFocus}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" />
+                                    <TextBox Text="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).Name, UpdateSourceTrigger=LostFocus}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" />
                                 </StackPanel>
                             </Border>
                         </DataTemplate>

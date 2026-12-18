@@ -163,25 +163,26 @@ public sealed partial class SceneRenderer
         return group;
     }
 
-    private void Visit(SceneElement element, SceneElement owner, LayerGroup group, ObjectElement? instance, Vector ghostOffset, int depth)
+    private void Visit(SceneElement element, SceneElement owner, LayerGroup group, ObjectElement? instance, Vector ghostOffset, int depth, RenderItem.TintParent? tint = null)
     {
         if (depth > 48)
             return;
 
         if (element is ObjectElement obj)
         {
+            var childTint = new RenderItem.TintParent(obj, tint);
             // Content resolved from <Sets> is drawn first, then the inline children.
             if (obj.Reference is { } definition)
             {
                 var inst = instance ?? obj;
                 var offset = instance == null ? default : ghostOffset + new Vector(obj.X, obj.Y);
                 foreach (var content in Ordered(definition.Content))
-                    Visit(content, owner, group, inst, offset, depth + 1);
+                    Visit(content, owner, group, inst, offset, depth + 1, childTint);
             }
 
             var childOffset = instance == null ? default : ghostOffset + new Vector(obj.X, obj.Y);
             foreach (var child in Ordered(obj.Children))
-                Visit(child, instance == null ? child : owner, group, instance, childOffset, depth + 1);
+                Visit(child, instance == null ? child : owner, group, instance, childOffset, depth + 1, childTint);
             // A level Object whose definition is gone is drawn (and picked) as a MISSING box.
             if (instance != null || !obj.IsMissingDefinition)
                 return;
@@ -193,6 +194,7 @@ public sealed partial class SceneRenderer
             Owner = owner,
             Instance = instance,
             GhostOffset = ghostOffset,
+            ColorParent = tint,
             Group = group,
             IsOverlay = IsOverlayType(element.Type),
         };

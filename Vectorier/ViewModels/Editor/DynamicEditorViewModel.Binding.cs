@@ -122,10 +122,9 @@ public partial class DynamicEditorViewModel
                 e.Height = rest.Height;
             }
             if (e is ImageElement image)
-            {
                 image.Rotation = rest.Rotation;
-                image.Color = rest.Color;
-            }
+            if (e.SupportsColor)
+                e.Color = rest.Color;
         }
         else
         {

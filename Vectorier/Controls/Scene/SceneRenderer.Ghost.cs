@@ -141,19 +141,20 @@ public partial class SceneRenderer
     }
 
     private static void CollectGhost(SceneElement element, SceneElement owner, LayerGroup group, ObjectElement? instance, Vector offset,
-        List<RenderItem> items, int depth)
+        List<RenderItem> items, int depth, RenderItem.TintParent? tint = null)
     {
         if (depth > 48)
             return;
         if (element is ObjectElement obj)
         {
             var inst = instance ?? obj;
+            var childTint = new RenderItem.TintParent(obj, tint);
             var inner = instance == null ? default : offset + new Vector(obj.X, obj.Y);
             if (obj.Reference is { } definition)
                 foreach (var content in Ordered(definition.Content))
-                    CollectGhost(content, owner, group, inst, inner, items, depth + 1);
+                    CollectGhost(content, owner, group, inst, inner, items, depth + 1, childTint);
             foreach (var child in Ordered(obj.Children))
-                CollectGhost(child, owner, group, inst, inner, items, depth + 1);
+                CollectGhost(child, owner, group, inst, inner, items, depth + 1, childTint);
             return;
         }
         items.Add(new RenderItem
@@ -162,6 +163,7 @@ public partial class SceneRenderer
             Owner = owner,
             Instance = ReferenceEquals(element, owner) ? null : instance,
             GhostOffset = offset,
+            ColorParent = tint,
             Group = group,
             IsOverlay = IsOverlayType(element.Type),
             SortKey = items.Count,

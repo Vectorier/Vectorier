@@ -464,6 +464,7 @@ public partial class HierarchyView : UserControl, IInternalDropTarget
             if (hierarchy)
                 AddFolding();
             menu.Items.Add(new Separator());
+            menu.Items.Add(Command(Loc.T("Move To View"), "Icon.Move", "Ctrl+Alt+F", () => vm.MoveToViewCommand.Execute(null)));
             menu.Items.Add(Command(Loc.T("Frame in Scene"), "Icon.Crosshair", "F", () => vm.RequestFrame(element)));
         }
 
