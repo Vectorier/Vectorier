@@ -158,10 +158,12 @@ public sealed partial class EditorViewModel
     }
 
     /// <summary>Selected elements without those whose ancestor is also selected (what transforms and copies act on).</summary>
-    public List<SceneElement> GetTopmostSelection()
+    public List<SceneElement> GetTopmostSelection() => GetTopmostSelection(_selection);
+
+    internal static List<SceneElement> GetTopmostSelection(IReadOnlyList<SceneElement> selection)
     {
-        var set = _selection.ToHashSet();
-        return _selection.Where(e =>
+        var set = selection.ToHashSet();
+        return selection.Where(e =>
         {
             var p = e.Parent;
             while (p != null)

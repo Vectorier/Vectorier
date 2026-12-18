@@ -33,8 +33,8 @@ public sealed partial class InspectorViewModel : ObservableObject
             {
                 TargetChanging?.Invoke();
                 _editTargets = editor.Selection.ToArray();
+                RaisePosition();
             }
-            OnPropertyChanged(nameof(SelectionNote));
             OnPropertyChanged(nameof(EditImageText));
             OnPropertyChanged(nameof(HasColor));
             OnPropertyChanged(nameof(Color));
@@ -42,12 +42,17 @@ public sealed partial class InspectorViewModel : ObservableObject
         editor.StructureChanged += () =>
         {
             OnPropertyChanged(nameof(ChildCount));
+            RaisePosition();
             RaiseDynamics();
         };
         editor.ElementChanged += (element, property) =>
         {
-            if (property == nameof(SceneElement.Color) && !ReferenceEquals(element, Target) && ReferenceEquals(element, ColorTarget))
+            if (ReferenceEquals(element, Target))
+                return;
+            if (property == nameof(SceneElement.Color) && ReferenceEquals(element, ColorTarget))
                 OnPropertyChanged(nameof(Color));
+            if (property is nameof(SceneElement.X) or nameof(SceneElement.Y) && ReferenceEquals(element, PositionTarget))
+                OnPropertyChanged(property == nameof(SceneElement.X) ? nameof(PosX) : nameof(PosY));
         };
         editor.PropertyChanged += (_, e) =>
         {
@@ -183,8 +188,12 @@ public sealed partial class InspectorViewModel : ObservableObject
         }
         switch (e.PropertyName)
         {
-            case nameof(SceneElement.X): OnPropertyChanged(nameof(PosX)); break;
-            case nameof(SceneElement.Y): OnPropertyChanged(nameof(PosY)); break;
+            case nameof(SceneElement.X) when ReferenceEquals(Target, PositionTarget):
+                OnPropertyChanged(nameof(PosX));
+                break;
+            case nameof(SceneElement.Y) when ReferenceEquals(Target, PositionTarget):
+                OnPropertyChanged(nameof(PosY));
+                break;
             case nameof(SceneElement.Width): OnPropertyChanged(nameof(Width)); break;
             case nameof(SceneElement.Height): OnPropertyChanged(nameof(Height)); break;
             case nameof(SceneElement.Name):
@@ -324,8 +333,6 @@ public sealed partial class InspectorViewModel : ObservableObject
 
     public StreamGeometry? Icon => Target == null ? null : ElementTypeInfo.GetIcon(Target.Type);
 
-    public string SelectionNote => Editor.Selection.Count > 1 ? Loc.F("{0} elements selected. Fields show the active element. Edits apply to compatible elements.", Editor.Selection.Count) : string.Empty;
-
     public bool NameEditable => Target?.NameEditable == true;
 
     public string NameTip => Target switch
@@ -357,25 +364,76 @@ public sealed partial class InspectorViewModel : ObservableObject
 
     private static double Snap(SceneElement element, double value) => element.IntegerTransform ? Math.Round(value) : value;
 
+    private SceneElement? PositionTarget
+    {
+        get
+        {
+            var target = Target;
+            if (_editTargets.Length > 1)
+            {
+                for (var parent = target?.Parent; parent != null; parent = parent.Parent)
+                {
+                    if (_editTargets.Contains(parent))
+                        target = parent;
+                }
+            }
+            return target;
+        }
+    }
+
+    private void RaisePosition()
+    {
+        OnPropertyChanged(nameof(PosX));
+        OnPropertyChanged(nameof(PosY));
+    }
+
     public double PosX
     {
-        get => Target?.X ?? 0;
-        set
-        {
-            if (double.IsFinite(value))
-                EditSelected(_editTargets, t => t.X = Snap(t, value));
-        }
+        get => PositionTarget?.X ?? 0;
+        set => EditPosition(value, horizontal: true);
     }
 
     /// <summary>Displayed with Y growing upward (Vector's Y grows downward).</summary>
     public double PosY
     {
-        get => -(Target?.Y ?? 0);
-        set
+        get => -(PositionTarget?.Y ?? 0);
+        set => EditPosition(-value, horizontal: false);
+    }
+
+    private void EditPosition(double value, bool horizontal)
+    {
+        if (!double.IsFinite(value) || PositionTarget is not { } anchor)
+            return;
+
+        double start = horizontal ? anchor.X : anchor.Y;
+        if (_editTargets.Length == 1)
         {
-            if (double.IsFinite(value))
-                EditSelected(_editTargets, t => t.Y = Snap(t, -value));
+            if (horizontal)
+                anchor.X = Snap(anchor, value);
+            else
+                anchor.Y = Snap(anchor, value);
+            return;
         }
+
+        var targets = EditorViewModel.GetTopmostSelection(_editTargets);
+        double delta = value - start;
+        // Use the same step for the whole selection so integer transforms keep their spacing too.
+        if (targets.Any(t => t.IntegerTransform))
+            delta = Math.Round(delta);
+
+        if (delta != 0)
+        {
+            EditSelected(targets, t =>
+            {
+                if (horizontal)
+                    t.X += delta;
+                else
+                    t.Y += delta;
+            });
+        }
+
+        if (start + delta != value)
+            OnPropertyChanged(horizontal ? nameof(PosX) : nameof(PosY));
     }
 
     public bool CanRotate => Target is ImageElement;

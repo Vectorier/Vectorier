@@ -37,11 +37,7 @@
                 <!-- Header -->
                 <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,6">
                     <PathIcon Data="{Binding Icon}" Width="18" Height="18" Margin="0,0,8,0" />
-                    <StackPanel Grid.Column="1">
-                        <TextBlock Text="{Binding Header}" FontWeight="SemiBold" FontSize="13" />
-                        <TextBlock Classes="dim" FontSize="11" Text="{Binding SelectionNote}" TextWrapping="Wrap"
-                                   IsVisible="{Binding SelectionNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="{Binding Header}" FontWeight="SemiBold" FontSize="13" />
                 </Grid>
 
                 <Grid Classes="row" ColumnDefinitions="90,*">
