@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Avalonia;
 using CommunityToolkit.Mvvm.Input;
 using Vectorier.Models.Scene;
 using Vectorier.Services;
@@ -68,7 +69,20 @@ public partial class DynamicEditorViewModel
             double sx = m?.SupportX ?? 0, sy = m?.SupportY ?? 0;
             var next = cur.Clone();
             if (m != null) { next.X += mx; next.Y += my; }
-            if (r != null) next.Rotation = cur.Rotation + r.Angle;
+            next.RotationAnchor = null;
+            if (r != null)
+            {
+                next.Rotation = cur.Rotation + r.Angle;
+                var anchor = new Vector(r.AnchorX, r.AnchorY);
+                next.RotationAnchor = anchor == default ? null : anchor;
+                var orbit = AnchorShift(anchor, r.Angle);
+                next.X += orbit.X;
+                next.Y += orbit.Y;
+                mx += orbit.X;
+                my += orbit.Y;
+                sx += orbit.X / 2;
+                sy += orbit.Y / 2;
+            }
             if (c != null) next.Color = c.Finish;
             if (s != null) { next.Width = s.FinalWidth; next.Height = s.FinalHeight; }
 
@@ -130,6 +144,8 @@ public partial class DynamicEditorViewModel
             anyColor |= k.Color != k0.Color;
         }
 
+        var anchors = keys.Skip(1).Select((key, i) => SegmentAnchor(track, keys[i], key)).ToArray();
+        bool anchored = anchors.Any(anchor => anchor != default);
         double pendingDelay = 0;
         for (int i = 0; i < keys.Count - 1; i++)
         {
@@ -138,10 +154,13 @@ public partial class DynamicEditorViewModel
             int df = Math.Max(0, b.Frame - a.Frame);
             if (df <= 0) continue;
 
-            if (anyMove)
+            double delta = RotationDelta(a.Rotation, b.Rotation);
+            var anchor = anchors[i];
+            var orbit = AnchorShift(anchor, delta);
+            if (anyMove || anchored)
             {
-                double dx = b.X - a.X, dy = b.Y - a.Y;
-                if (Math.Abs(dx) <= 1e-6 && Math.Abs(dy) <= 1e-6)
+                double dx = b.X - a.X - orbit.X, dy = b.Y - a.Y - orbit.Y;
+                if (!anchored && Math.Abs(dx) <= 1e-6 && Math.Abs(dy) <= 1e-6)
                 {
                     pendingDelay += df;
                 }
@@ -150,14 +169,14 @@ public partial class DynamicEditorViewModel
                     double supX, supY;
                     if (CustomEase || b.Ease == EasePreset.Custom)
                     {
-                        supX = b.SupportX;
-                        supY = b.SupportY;
+                        supX = b.SupportX - orbit.X / 2;
+                        supY = b.SupportY - orbit.Y / 2;
                     }
                     else
                     {
                         double s = DynamicKey.PresetValue(b.Ease);
-                        supX = dx * s;
-                        supY = dy * s;
+                        supX = dx * s + orbit.X * (s - 0.5);
+                        supY = dy * s + orbit.Y * (s - 0.5);
                     }
                     t.Moves.Add(new DynamicMove { Frames = df, Delay = pendingDelay, FinishX = Round(dx), FinishY = Round(dy), SupportX = Round(supX), SupportY = Round(supY) });
                     pendingDelay = 0;
@@ -167,7 +186,7 @@ public partial class DynamicEditorViewModel
             if (anySize)
             {
                 var last = t.Sizes.LastOrDefault();
-                if (last != null && Math.Abs(last.FinalWidth - b.Width) <= Eps && Math.Abs(last.FinalHeight - b.Height) <= Eps)
+                if (!anchored && last != null && Math.Abs(last.FinalWidth - b.Width) <= Eps && Math.Abs(last.FinalHeight - b.Height) <= Eps)
                     last.Frames += df;
                 else
                     t.Sizes.Add(new DynamicSize { Frames = df, FinalWidth = Round(b.Width), FinalHeight = Round(b.Height) });
@@ -175,18 +194,16 @@ public partial class DynamicEditorViewModel
 
             if (anyRot)
             {
-                double delta = ((b.Rotation - a.Rotation) % 360 + 540) % 360 - 180;
-                var last = t.Rotations.LastOrDefault();
-                if (last != null && Math.Abs(last.Angle - delta) <= Eps && last.AnchorX == 0 && last.AnchorY == 0)
-                    last.Frames += df;
-                else
-                    t.Rotations.Add(new DynamicRotation { Angle = Round(delta), Frames = df });
+                t.Rotations.Add(new DynamicRotation
+                {
+                    Angle = Round(delta), Frames = df, AnchorX = Round(anchor.X), AnchorY = Round(anchor.Y),
+                });
             }
 
             if (anyColor)
             {
                 var last = t.Colors.LastOrDefault();
-                if (last != null && last.Start == a.Color && last.Finish == b.Color)
+                if (!anchored && last != null && last.Start == a.Color && last.Finish == b.Color)
                     last.Frames += df;
                 else
                     t.Colors.Add(new DynamicColor { Start = a.Color, Finish = b.Color, Frames = df });

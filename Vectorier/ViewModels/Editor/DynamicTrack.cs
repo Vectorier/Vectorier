@@ -30,6 +30,7 @@ public sealed class DynamicKey
     public int Frame;
     public double X, Y, Width, Height, Rotation;
     public Color Color = Colors.White;
+    public Avalonia.Vector? RotationAnchor;
 
     /// <summary>Bezier support relative to the previous key's position (used when <see cref="Ease"/> is Custom).</summary>
     public double SupportX, SupportY;

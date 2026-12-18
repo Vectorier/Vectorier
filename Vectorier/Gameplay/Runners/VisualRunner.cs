@@ -1,4 +1,5 @@
 #nullable disable warnings
+using System;
 using System.Numerics;
 using Vectorier.Gameplay.Rl;
 using Vectorier.Gameplay.Runners.Animation;
@@ -33,6 +34,7 @@ public class VisualRunner : Runner
     public Color DefaultColor;
 
     public Matrix? Matrix;
+    private float _dynamicAngle;
 
     public ImageRendering Image;
 
@@ -104,6 +106,38 @@ public class VisualRunner : Runner
             Z = Z
         };
         Image.GenerateContent();
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _dynamicAngle = 0;
+        UpdateRotation();
+    }
+
+    public override void TransformRotate(float angle)
+    {
+        _dynamicAngle += angle;
+        UpdateRotation();
+    }
+
+    private void UpdateRotation()
+    {
+        var matrix = Matrix;
+        if (_dynamicAngle != 0)
+        {
+            var basis = matrix ?? Gameplay.Matrix.Scale(
+                Image?.Width ?? (Width > 0 ? Width : Animation?.Atlas?.Texture.Width ?? Width),
+                Image?.Height ?? (Height > 0 ? Height : Animation?.Atlas?.Texture.Height ?? Height));
+            var rotated = Gameplay.Matrix.Rotation(_dynamicAngle * MathF.PI / 180) * basis;
+            rotated.Tx = basis.Tx;
+            rotated.Ty = basis.Ty;
+            matrix = rotated;
+        }
+        if (Image != null)
+            Image.Matrix = matrix;
+        if (Animation != null)
+            Animation.Matrix = matrix;
     }
 
     public override void TransformColor(Vectorier.Gameplay.Rl.Color delta)

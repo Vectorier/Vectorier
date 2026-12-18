@@ -101,6 +101,8 @@ public partial class DynamicEditorViewModel
             if (track.KeyAt(frame) is { } existing)
             {
                 now.Ease = existing.Ease;
+                if (!moved && Math.Abs(now.Rotation - expected.Rotation) <= Eps)
+                    now.RotationAnchor = existing.RotationAnchor;
                 now.SupportX = existing.SupportX;
                 now.SupportY = existing.SupportY;
             }

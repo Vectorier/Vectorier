@@ -1,4 +1,5 @@
 using System;
+using Avalonia;
 using Avalonia.Media;
 using Vectorier.Models.Scene;
 
@@ -86,10 +87,44 @@ public partial class DynamicEditorViewModel
         return u * u * p0 + 2 * u * t * p1 + t * t * p2;
     }
 
-    private static double LerpAngle(double a, double b, double t)
+    private static double RotationDelta(double a, double b) => ((b - a) % 360 + 540) % 360 - 180;
+
+    private static Vector AnchorShift(Vector anchor, double angle) =>
+        anchor - (Vector)new Point(anchor.X, anchor.Y).Transform(Matrix.CreateRotation(angle * Math.PI / 180));
+
+    private Vector SegmentAnchor(DynamicTrack track, DynamicKey a, DynamicKey b)
     {
-        double d = ((b - a) % 360 + 540) % 360 - 180;
-        return a + d * t;
+        if (b.RotationAnchor is { } saved)
+            return saved;
+
+        double angle = RotationDelta(a.Rotation, b.Rotation);
+        if (track.Element is not ImageElement || Math.Abs(angle) < Eps)
+            return default;
+
+        var rotation = Matrix.CreateRotation(angle * Math.PI / 180);
+        var shift = new Vector(b.X - a.X, b.Y - a.Y);
+        var system = new Matrix(1 - rotation.M11, -rotation.M12, -rotation.M21, 1 - rotation.M22, 0, 0);
+        if (!system.HasInverse)
+            return default;
+        var anchor = (Vector)new Point(shift.X, shift.Y).Transform(system.Invert());
+        var pivot = track.Element.ParentWorldPosition + new Vector(a.X, a.Y) + anchor;
+
+        // A matching second image distinguishes a shared rotation from an independent move and turn.
+        foreach (var other in Tracks)
+        {
+            if (ReferenceEquals(other, track) || other.Element is not ImageElement ||
+                other.KeyAt(a.Frame) is not { } start || other.KeyAt(b.Frame) is not { } end ||
+                Math.Abs(RotationDelta(start.Rotation, end.Rotation) - angle) > Eps)
+                continue;
+            var origin = other.Element.ParentWorldPosition + new Vector(start.X, start.Y);
+            var offset = (Vector)(pivot - origin);
+            if (((Vector)(origin - (pivot - anchor))).Length <= Eps)
+                continue;
+            var expected = AnchorShift(offset, angle);
+            if ((expected - new Vector(end.X - start.X, end.Y - start.Y)).Length < 0.001)
+                return anchor;
+        }
+        return default;
     }
 
     private static Color Lerp(Color a, Color b, double t) => Color.FromArgb(
@@ -121,7 +156,12 @@ public partial class DynamicEditorViewModel
         pose.Y = Bez(t, a.Y, cy, b.Y);
         pose.Width = a.Width + (b.Width - a.Width) * t;
         pose.Height = a.Height + (b.Height - a.Height) * t;
-        pose.Rotation = LerpAngle(a.Rotation, b.Rotation, t);
+        double angle = RotationDelta(a.Rotation, b.Rotation);
+        var anchor = SegmentAnchor(track, a, b);
+        var correction = AnchorShift(anchor, angle * t) - AnchorShift(anchor, angle) * t;
+        pose.X += correction.X;
+        pose.Y += correction.Y;
+        pose.Rotation = a.Rotation + angle * t;
         pose.Color = Lerp(a.Color, b.Color, t);
         return pose;
     }

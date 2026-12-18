@@ -79,6 +79,7 @@ public class TransformSystem
     private bool Parse(XmlNode node)
     {
         Name = node.Attributes["Name"].Value;
+        int rotationFrame = 0;
         foreach (XmlNode transformNode in node.ChildNodes)
         {
             switch (transformNode.Name)
@@ -101,7 +102,11 @@ public class TransformSystem
                 case "Rotation":
                     var rotate = RotateTransform.Create(transformNode);
                     if (rotate != null)
+                    {
+                        rotate.StartFrame = rotationFrame;
+                        rotationFrame += rotate.Frames;
                         Storage.Add(rotate);
+                    }
                     break;
             }
         }
