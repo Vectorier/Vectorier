@@ -51,6 +51,8 @@ public sealed partial class SceneView
             _snapKind = SnapKind.None;
             return false;
         }
+        SetGizmoHover(GizmoHandle.None);
+        Cursor = null;
         _editor.StatusText = platforms
             ? Loc.T("Platform snap: drag the selection by the highlighted corner onto a Platform (hold A to scale).")
             : Loc.T("Vertex snap: drag the selection by the highlighted corner onto another element (hold A to scale).");
@@ -68,6 +70,7 @@ public sealed partial class SceneView
         _snapKind = SnapKind.None;
         _hasSnapSource = false;
         _snapTarget = null;
+        UpdateCursor(_lastPointer);
         InvalidateVisual();
     }
 

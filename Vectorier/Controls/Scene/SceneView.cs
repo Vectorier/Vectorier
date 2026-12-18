@@ -149,6 +149,11 @@ public sealed partial class SceneView : Control, IInternalDropTarget
             UpdateCursor(_lastPointer);
             InvalidateVisual();
         }
+        else if (e.PropertyName is nameof(EditorViewModel.HasSelection) or nameof(EditorViewModel.IsLocalMode) or nameof(EditorViewModel.UsePivot))
+        {
+            if (_mode == InteractionMode.None && IsPointerInside)
+                UpdateCursor(_lastPointer);
+        }
         else if (e.PropertyName == nameof(EditorViewModel.Document))
         {
             // Each document keeps the view it was left with (Object tab → Scene tab returns exactly there,
@@ -202,6 +207,8 @@ public sealed partial class SceneView : Control, IInternalDropTarget
     {
         if (_editor != null)
             _editor.SceneViewCenter = _center;
+        if (_mode == InteractionMode.None && IsPointerInside && GizmoTool)
+            UpdateCursor(_lastPointer);
     }
 
     private void FrameAllWhenReady()

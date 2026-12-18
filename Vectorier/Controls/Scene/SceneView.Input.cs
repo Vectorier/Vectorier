@@ -56,7 +56,6 @@ public sealed partial class SceneView
     private double _startZoom;
     private bool _dragStarted;
     private bool _rubberAdd;
-    private SceneElement? _pendingDrill;
     private List<SceneElement> _targets = new();
     private TransformMemento? _memento;
     private RectHandle _rectHandle;
@@ -73,6 +72,8 @@ public sealed partial class SceneView
     {
         base.OnPointerEntered(e);
         IsPointerInside = true;
+        if (_mode == InteractionMode.None)
+            UpdateCursor(e.GetPosition(this));
     }
 
     protected override void OnPointerExited(PointerEventArgs e)
@@ -83,11 +84,9 @@ public sealed partial class SceneView
             _editor.ScenePointer = null;
         if (!_ghostFromDrag)
             ClearGhost();
-        if (_hoverHandle != GizmoHandle.None)
-        {
-            _hoverHandle = GizmoHandle.None;
-            InvalidateVisual();
-        }
+        SetGizmoHover(GizmoHandle.None);
+        if (_mode == InteractionMode.None)
+            Cursor = null;
     }
 
     /// <summary>The pointer is over the Scene (Blender shortcuts only apply there).</summary>
@@ -236,7 +235,7 @@ public sealed partial class SceneView
 
         _pressScreen = pos;
         _dragStarted = false;
-        _pendingDrill = null;
+        _altStampArmed = false;
         e.Pointer.Capture(this);
         e.Handled = true;
 
@@ -258,8 +257,12 @@ public sealed partial class SceneView
 
         // Gizmo handles win over whatever is below them, Ctrl held or not (Ctrl snaps the transform; elsewhere it
         // adds to the selection). A double click picks the next element underneath, even over the gizmo.
-        if (e.ClickCount < 2 && (mods & (KeyModifiers.Meta | KeyModifiers.Alt)) == 0 && TryStartGizmoDrag(pos))
+        bool alt = (mods & KeyModifiers.Alt) != 0;
+        if (e.ClickCount < 2 && (mods & KeyModifiers.Meta) == 0 && (!alt || Tool == EditorTool.Move) && TryStartGizmoDrag(pos))
+        {
+            _altStampArmed = alt;
             return;
+        }
         _gizmoHandle = GizmoHandle.None;
 
         // Trapezoid base-height handle.
@@ -290,12 +293,6 @@ public sealed partial class SceneView
 
         if (hit == null)
         {
-            // Rotate/Scale drag on empty space still transform the selection; otherwise rubber band.
-            if (_editor.HasSelection && !ctrl && !shift && Tool is EditorTool.Rotate or EditorTool.Scale)
-            {
-                StartPivotTransform(pos);
-                return;
-            }
             _rubberAdd = ctrl || shift;
             _clickTarget = null;
             _mode = InteractionMode.RubberBand;
@@ -310,46 +307,22 @@ public sealed partial class SceneView
             return;
         }
 
-        if ((mods & KeyModifiers.Alt) != 0)
+        if (!GizmoTool && (target.IsSelected || alt))
         {
-            // Alt + drag duplicates the selection and drags the copies.
             if (!target.IsSelected)
                 _editor.Select(target);
-            _editor.BeginGesture();
-            var copies = _editor.DuplicateSelection();
-            _editor.Select(copies);
-            _targets = _editor.GetTopmostSelection();
-            _memento = new TransformMemento(_targets);
-            _mode = InteractionMode.Move;
-            _dragStarted = true;
-            _altStampArmed = true;
+            BeginTransform(InteractionMode.Move, _editor.GetTopmostSelection());
+            _altStampArmed = alt;
             return;
         }
 
-        // An element that is not selected yet is selected when the button is released: dragging from it draws a
-        // selection rectangle instead of moving it. Selected elements are dragged as usual.
-        if (!target.IsSelected)
-        {
-            _clickTarget = target;
-            _rubberAdd = false;
-            _mode = InteractionMode.RubberBand;
-            return;
-        }
-
-        switch (Tool)
-        {
-            case EditorTool.Rotate:
-            case EditorTool.Scale:
-                StartPivotTransform(pos);
-                break;
-            default:
-                _targets = _editor.GetTopmostSelection();
-                _mode = InteractionMode.Move;
-                break;
-        }
+        // A click picks the element; a drag off the gizmo draws a selection box.
+        _clickTarget = target;
+        _rubberAdd = false;
+        _mode = InteractionMode.RubberBand;
     }
 
-    /// <summary>Element pressed but not selected yet: a release without dragging selects it.</summary>
+    /// <summary>Element pressed outside a handle, pending a click or box selection.</summary>
     private SceneElement? _clickTarget;
 
     /// <summary>Space held over the Scene: left dragging pans the view.</summary>
@@ -361,7 +334,7 @@ public sealed partial class SceneView
                 return;
             field = value;
             if (_mode == InteractionMode.None)
-                Cursor = value ? HandCursor : null;
+                UpdateCursor(_lastPointer);
         }
     }
 
@@ -415,16 +388,6 @@ public sealed partial class SceneView
         return _cyclePick = cycle[(index + 1) % cycle.Count];
     }
 
-    private void StartPivotTransform(Point pos)
-    {
-        if (_editor == null || Renderer == null)
-            return;
-        var targets = _editor.GetTopmostSelection();
-        _pivotScreen = GizmoOrigin(Viewport, targets);
-        _gizmoHandle = Tool == EditorTool.Rotate ? GizmoHandle.Rotate : GizmoHandle.None;
-        BeginTransform(Tool == EditorTool.Rotate ? InteractionMode.Rotate : InteractionMode.Scale, targets);
-    }
-
     private void BeginTransform(InteractionMode mode, List<SceneElement> targets)
     {
         _targets = targets;
@@ -459,12 +422,6 @@ public sealed partial class SceneView
                 UpdatePlacementGhost(pos);
                 if (UpdateSnapHover(pos))
                     return;
-                var hover = HitGizmo(pos);
-                if (hover != _hoverHandle)
-                {
-                    _hoverHandle = hover;
-                    InvalidateVisual();
-                }
                 UpdateCursor(pos);
                 return;
             case InteractionMode.Pan:
@@ -523,8 +480,13 @@ public sealed partial class SceneView
             if (Math.Abs(pos.X - _pressScreen.X) < DragThreshold && Math.Abs(pos.Y - _pressScreen.Y) < DragThreshold)
                 return;
             _dragStarted = true;
-            _pendingDrill = null;
             _editor.BeginGesture();
+            if (_altStampArmed)
+            {
+                var copies = _editor.DuplicateSelection();
+                _editor.Select(copies);
+                _targets = _editor.GetTopmostSelection();
+            }
             _memento = new TransformMemento(_targets);
         }
         else if (_memento == null)
@@ -621,6 +583,7 @@ public sealed partial class SceneView
                         var found = Renderer.QueryRect(Viewport, rect);
                         _editor.Select(found, _rubberAdd ? SelectMode.Add : SelectMode.Replace);
                     }
+                    UpdateCursor(pos);
                     InvalidateVisual();
                     return;
                 }
@@ -675,17 +638,11 @@ public sealed partial class SceneView
                     _memento = null;
                     if (dragged)
                         _editor.EndGesture();
-                    else if (_pendingDrill != null)
-                        _editor.Select(_pendingDrill);
-                    _pendingDrill = null;
-
                     // Keep Alt held after an Alt-drag to keep stamping duplicates.
-                    if (_altStampArmed && (e.KeyModifiers & KeyModifiers.Alt) != 0)
-                    {
-                        _altStampArmed = false;
+                    if (dragged && _altStampArmed && (e.KeyModifiers & KeyModifiers.Alt) != 0)
                         StartStamp(pos);
-                    }
                     _altStampArmed = false;
+                    UpdateCursor(pos);
                     InvalidateVisual();
                     return;
                 }

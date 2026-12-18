@@ -411,6 +411,9 @@ public partial class SceneView
     {
         if (_editor == null)
             return;
+        if (_mode == InteractionMode.None)
+            SetGizmoHover(IsPointerInside && !SpacePanHeld && !IsSnapping ? HitGizmo(pos) : GizmoHandle.None);
+
         if (SpacePanHeld)
         {
             Cursor = HandCursor;
@@ -419,6 +422,11 @@ public partial class SceneView
         StandardCursorType type = StandardCursorType.Arrow;
         if (_editor.PlacementType != null || Tool == EditorTool.Brush)
             type = StandardCursorType.Cross;
+        else if (_hoverHandle == GizmoHandle.Rotate)
+        {
+            Cursor = RotateCursor;
+            return;
+        }
         else if (_hoverHandle != GizmoHandle.None)
             type = StandardCursorType.Hand;
         else if (TrapezoidHandle(Viewport) is { } h && h.Inflate(3).Contains(pos))

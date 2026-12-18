@@ -92,6 +92,14 @@ public partial class SceneView
 
     private bool GizmoTool => Tool is EditorTool.Move or EditorTool.Rotate or EditorTool.Scale;
 
+    private void SetGizmoHover(GizmoHandle handle)
+    {
+        if (_hoverHandle == handle)
+            return;
+        _hoverHandle = handle;
+        InvalidateVisual();
+    }
+
     private GizmoHandle HitGizmo(Point p)
     {
         if (!GizmoTool || !TryGetGizmo(Viewport, out var o, out var ax, out var ay))
@@ -148,6 +156,8 @@ public partial class SceneView
         var handle = HitGizmo(pos);
         if (handle == GizmoHandle.None || !TryGetGizmo(Viewport, out var origin, out var ax, out var ay))
             return false;
+        SetGizmoHover(handle);
+        Cursor = handle == GizmoHandle.Rotate ? RotateCursor : new Cursor(StandardCursorType.Hand);
         _gizmoHandle = handle;
         _gizmoAx = ax;
         _gizmoAy = ay;
@@ -251,7 +261,7 @@ public partial class SceneView
 
         if (!GizmoTool || !TryGetGizmo(viewport, out var origin, out var ax, out var ay))
             return;
-        var active = _mode is InteractionMode.Move or InteractionMode.Rotate or InteractionMode.Scale && _dragStarted ? _gizmoHandle : _hoverHandle;
+        var active = _mode is InteractionMode.Move or InteractionMode.Rotate or InteractionMode.Scale ? _gizmoHandle : _hoverHandle;
 
         switch (Tool)
         {

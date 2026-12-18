@@ -178,7 +178,7 @@
                 </StackPanel>
                 <!-- Wraps onto a second line when the window is narrow (display scaling above 100%) instead of overlapping. -->
                 <WrapPanel ItemSpacing="1" LineSpacing="2">
-                    <ToggleButton Classes="tool" ToolTip.Tip="{l:Tr 'Move (Q)&#10;Drag an arrow to move along one axis'}" Name="MoveTool"
+                    <ToggleButton Classes="tool" ToolTip.Tip="{l:Tr 'Move (Q)&#10;Drag to move'}" Name="MoveTool"
                                   Command="{Binding SetToolCommand}" CommandParameter="{x:Static vm:EditorTool.Move}">
                         <PathIcon Data="{StaticResource Icon.Move}" />
                     </ToggleButton>
@@ -186,7 +186,7 @@
                                   Command="{Binding SetToolCommand}" CommandParameter="{x:Static vm:EditorTool.Rotate}">
                         <PathIcon Data="{StaticResource Icon.Rotate}" />
                     </ToggleButton>
-                    <ToggleButton Classes="tool" ToolTip.Tip="{l:Tr 'Scale (E)&#10;Drag the center to scale evenly'}" Name="ScaleTool"
+                    <ToggleButton Classes="tool" ToolTip.Tip="{l:Tr 'Scale (E)&#10;Drag to scale'}" Name="ScaleTool"
                                   Command="{Binding SetToolCommand}" CommandParameter="{x:Static vm:EditorTool.Scale}">
                         <PathIcon Data="{StaticResource Icon.Scale}" />
                     </ToggleButton>

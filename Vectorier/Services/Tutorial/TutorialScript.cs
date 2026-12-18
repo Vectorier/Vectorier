@@ -607,9 +607,9 @@ public static partial class TutorialGuide
             });
         }
         Tool("The Move tool", "Tools change what dragging does.\n\nPick the Move tool (or press Q).", EditorTool.Move, "MoveTool");
-        Drag("Move it", "Drag the platform, or one of its arrows, then let go.", () => TutorialSignals.MoveDrags);
+        Drag("Move it", "Drag.", () => TutorialSignals.MoveDrags);
         Tool("The Scale tool", "Now the Scale tool (or press E).", EditorTool.Scale, "ScaleTool");
-        Drag("Scale it", "Drag a handle to stretch the platform.", () => TutorialSignals.ScaleDrags);
+        Drag("Scale it", "Drag to stretch the platform.", () => TutorialSignals.ScaleDrags);
         Tool("The Rect tool", "Last one: the Rect tool (or press T).", EditorTool.Rect, "RectTool");
         Drag("Resize it", "Drag an edge or a corner to resize the platform.", () => TutorialSignals.RectDrags);
 
