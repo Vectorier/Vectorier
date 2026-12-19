@@ -146,6 +146,7 @@ public sealed partial class KeybindsViewModel : DialogViewModel
                 ("«C» " + held, "Snap to Platforms"),
                 ("«A» " + Loc.T("while snapping"), "Scale instead of move")),
             Section("Editing",
+                ("«F2»", "Rename the selected element"),
                 ("«Ctrl» + «Z» / «Ctrl» + «Y»", "Undo / Redo"),
                 ("«Ctrl» + «C» / «X» / «V»", "Copy / Cut / Paste"),
                 ("«Ctrl» + «Shift» + «V»", "Paste into the selected Object"),

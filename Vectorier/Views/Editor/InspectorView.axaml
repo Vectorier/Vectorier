@@ -42,7 +42,7 @@
 
                 <Grid Classes="row" ColumnDefinitions="90,*">
                     <TextBlock Text="{l:Tr 'Name'}" />
-                    <TextBox Grid.Column="1" Text="{Binding Name, UpdateSourceTrigger=LostFocus}" IsReadOnly="{Binding !NameEditable}"
+                    <TextBox x:Name="NameField" Grid.Column="1" Text="{Binding Name, UpdateSourceTrigger=LostFocus}" IsReadOnly="{Binding !NameEditable}"
                              ToolTip.Tip="{Binding NameTip}" />
                 </Grid>
 

@@ -128,6 +128,7 @@ public sealed partial class SceneView
     {
         base.OnPointerPressed(e);
         _marqueeQuery?.Cancel();
+        _dragWrapOffset = default;
         if (IsGameView)
             return;
         if (_editor == null || Renderer == null)
@@ -429,13 +430,16 @@ public sealed partial class SceneView
                 return;
             case InteractionMode.Pan:
                 {
-                    if (pos != _pressScreen)
+                    var motion = pos - previous;
+                    if (motion != default)
                     {
                         _rightMoved = true;
                         Cursor = HandCursor; // a middle click only shows the hand once it moves
+                        if (e.Pointer.Type == PointerType.Mouse)
+                            TryWrapPointer(pos);
                     }
                     double speed = (e.KeyModifiers & KeyModifiers.Shift) != 0 ? 3 : 1;
-                    _center -= (pos - previous) / Zoom * speed;
+                    _center -= motion / Zoom * speed;
                     UpdateEditorCenter();
                     InvalidateVisual();
                     return;
@@ -496,6 +500,9 @@ public sealed partial class SceneView
         {
             _memento = new TransformMemento(_targets);
         }
+        if (e.Pointer.Type == PointerType.Mouse && _gizmoHandle != GizmoHandle.None &&
+            _mode is InteractionMode.Move or InteractionMode.Scale)
+            pos = WrapTransformPointer(pos);
         ApplyTransform(pos, e.KeyModifiers);
     }
 
@@ -676,6 +683,7 @@ public sealed partial class SceneView
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
+        _dragWrapOffset = default;
         EndPaintStroke();
         CancelShapeDrag();
         if (_mode is InteractionMode.Pan or InteractionMode.Zoom or InteractionMode.RubberBand or InteractionMode.PlaceDrag)

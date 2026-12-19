@@ -1,6 +1,8 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
+using Avalonia;
 using System.Threading.Tasks;
 using Avalonia.Platform.Storage;
 using Vectorier.Services.IO;
@@ -25,6 +27,14 @@ public sealed class DesktopPlatformServices : IPlatformServices
     }
 
     public bool IsBrowser => false;
+    public bool CanRepositionPointer => OperatingSystem.IsWindows();
+
+    public bool TryRepositionPointer(PixelPoint position) =>
+        OperatingSystem.IsWindows() && SetCursorPos(position.X, position.Y);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetCursorPos(int x, int y);
     public bool CanShowInExplorer => true;
     public ISettingsStore Settings { get; }
 

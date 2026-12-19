@@ -466,7 +466,7 @@
                 </StackPanel>
                 <Border Classes="panel">
                     <Panel>
-                        <Panel IsVisible="{Binding IsInspectorTab}"><views:InspectorView DataContext="{Binding Inspector}" /></Panel>
+                        <Panel IsVisible="{Binding IsInspectorTab}"><views:InspectorView x:Name="InspectorPanel" DataContext="{Binding Inspector}" /></Panel>
                         <Panel IsVisible="{Binding IsMoveVisualizerTab}"><views:MoveVisualizerView DataContext="{Binding MoveVisualizer}" /></Panel>
                     </Panel>
                 </Border>

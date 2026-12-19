@@ -95,7 +95,7 @@ public partial class SceneView
         _targets = _editor.GetTopmostSelection();
         _memento = new TransformMemento(_targets);
         // The transform starts over from the copies' current state and the pointer's current place.
-        _pressScreen = _lastPointer;
+        _pressScreen = DragPoint(_lastPointer);
         if (_mode == InteractionMode.RectTransform)
             (_rectStart, _rectToScreen) = RectFrame(Viewport, _targets);
         _editor.StatusText = Loc.F("Duplicated {0} element(s)", copies.Count);

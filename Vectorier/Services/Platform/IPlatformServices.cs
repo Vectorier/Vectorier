@@ -11,6 +11,9 @@ public interface IPlatformServices
 {
     bool IsBrowser { get; }
 
+    bool CanRepositionPointer => false;
+    bool TryRepositionPointer(Avalonia.PixelPoint position) => false;
+
     /// <summary>Desktop only: folders can be revealed in the OS file manager.</summary>
     bool CanShowInExplorer { get; }
 
