@@ -4,10 +4,10 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
-using Avalonia.Controls.Templates;
 using Avalonia.Media;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Styling;
 using Avalonia.VisualTree;
 using Vectorier.Controls;
 using Vectorier.Models.Scene;
@@ -381,7 +381,6 @@ public partial class HierarchyView : UserControl, IInternalDropTarget
             return;
         _vm.Hierarchy.ContextElement = element;
         var menu = BuildContextMenu(_vm, element, ReferenceEquals(target, RowList), createAt);
-        FitContextMenuRows(menu);
         menu.Open(target);
     }
 
@@ -390,10 +389,6 @@ public partial class HierarchyView : UserControl, IInternalDropTarget
         var parentFor = createAt != null ? null : element;
         var create = new MenuItem { Header = Loc.T("Create New") };
         SetMenuIcon(create, Icon("Icon.Plus"));
-        // Its own size scope: shared with the items below, its columns are measured before the shortcut column
-        // ("Ctrl+Shift+V") exists and are not updated after, which pushed the > arrow out of the menu and the submenu
-        // away from it (desktop popups). It has no shortcut, so nothing needs to line up with the others.
-        Grid.SetIsSharedSizeScope(create, true);
         foreach (var type in ElementTypeInfo.MenuOrder)
         {
             var item = new MenuItem { Header = type.ToString() };
@@ -415,7 +410,11 @@ public partial class HierarchyView : UserControl, IInternalDropTarget
             create.Items.Add(item);
         }
 
-        var menu = new ContextMenu();
+        var menu = new ContextMenu { Padding = new Thickness(10, 4, 4, 4) };
+        menu.Styles.Add(new Style(x => x.OfType<ScrollViewer>())
+        {
+            Setters = { new Setter(ScrollViewer.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Disabled) },
+        });
         menu.Items.Add(create);
 
         // Hierarchy only (the Scene's menu has no rows to fold).
@@ -479,24 +478,6 @@ public partial class HierarchyView : UserControl, IInternalDropTarget
         return menu;
     }
 
-    private static void FitContextMenuRows(ContextMenu menu)
-    {
-        // Shared columns can finish measuring after the popup has picked its width.
-        void FitRows(object? sender, EventArgs e)
-        {
-            var viewport = menu.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.ScrollContentPresenter>().FirstOrDefault();
-            if (viewport == null || viewport.Bounds.Width <= 0)
-                return;
-
-            menu.LayoutUpdated -= FitRows;
-            var rowWidth = menu.Items.OfType<MenuItem>().Max(item => item.DesiredSize.Width);
-            if (rowWidth > viewport.Bounds.Width)
-                menu.MinWidth = Math.Ceiling(menu.Bounds.Width + rowWidth - viewport.Bounds.Width);
-        }
-
-        menu.LayoutUpdated += FitRows;
-    }
-
     private static Geometry? Icon(string key) =>
         Application.Current != null && Application.Current.TryGetResource(key, null, out var res)
             ? res as Geometry
@@ -504,20 +485,10 @@ public partial class HierarchyView : UserControl, IInternalDropTarget
 
     private static void SetMenuIcon(MenuItem item, Geometry? geometry)
     {
-        // Keep the icon with the label so popup column sizing can't clip its gutter.
-        item.HeaderTemplate = new FuncDataTemplate<string>((header, _) =>
-        {
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("22,Auto"), Margin = new Thickness(2, 0, 0, 0) };
-            if (geometry != null)
-            {
-                var icon = new PathIcon { Data = geometry, Width = 14, Height = 14, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
-                row.Children.Add(icon);
-            }
-            var label = new AccessText { Text = header, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
-            Grid.SetColumn(label, 1);
-            row.Children.Add(label);
-            return row;
-        });
+        if (geometry != null)
+            item.Icon = new PathIcon { Data = geometry, Width = 14, Height = 14 };
+        // Shared shortcut widths can grow after the popup has already been sized.
+        Grid.SetIsSharedSizeScope(item, true);
     }
 
     private static MenuItem Command(string header, string icon, string gesture, Action action)
