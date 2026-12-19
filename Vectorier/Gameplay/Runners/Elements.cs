@@ -329,10 +329,6 @@ public class Elements
     {
         AnimationRunner animation = null;
         var name = node.Attributes["ClassName"].ParseString();
-        if (name == "p_dust2")
-        {
-            return null;
-        }
         int type = node.Attributes["Type"].ParseInt();
         var x = node.Attributes["X"].ParseFloat();
         var y = node.Attributes["Y"].ParseFloat();

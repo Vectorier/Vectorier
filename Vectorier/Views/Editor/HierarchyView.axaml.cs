@@ -403,6 +403,7 @@ public partial class HierarchyView : UserControl, IInternalDropTarget
                 foreach (var itemType in new[] { ItemType.Bonus, ItemType.Coin })
                 {
                     var sub = new MenuItem { Header = itemType.ToString() };
+                    SetMenuIcon(sub, ElementTypeInfo.GetIcon(ElementType.Item));
                     sub.Click += async (_, _) => await vm.CreateFromMenuAsync(ElementType.Item, parentFor, itemType, createAt);
                     item.Items.Add(sub);
                 }
@@ -421,8 +422,8 @@ public partial class HierarchyView : UserControl, IInternalDropTarget
         void AddFolding()
         {
             menu.Items.Add(new Separator());
-            menu.Items.Add(Command(Loc.T("Collapse All"), null, "", () => vm.Hierarchy.SetAllExpanded(false)));
-            menu.Items.Add(Command(Loc.T("Uncollapse All"), null, "", () => vm.Hierarchy.SetAllExpanded(true)));
+            menu.Items.Add(Command(Loc.T("Collapse All"), "Icon.ChevronRight", "", () => vm.Hierarchy.SetAllExpanded(false)));
+            menu.Items.Add(Command(Loc.T("Uncollapse All"), "Icon.ChevronDown", "", () => vm.Hierarchy.SetAllExpanded(true)));
         }
         if (hierarchy && element == null)
             AddFolding();
@@ -439,7 +440,7 @@ public partial class HierarchyView : UserControl, IInternalDropTarget
             var paste = Command(Loc.T("Paste"), "Icon.Paste", "Ctrl+V", () => vm.PasteAt(element));
             paste.IsEnabled = vm.HasClipboard;
             menu.Items.Add(paste);
-            var pasteInto = Command(Loc.T("Paste Into"), null, "Ctrl+Shift+V", () =>
+            var pasteInto = Command(Loc.T("Paste Into"), "Icon.OpenInApp", "Ctrl+Shift+V", () =>
             {
                 if (element is ObjectElement obj)
                     vm.PasteInto(obj, -1);
@@ -454,7 +455,7 @@ public partial class HierarchyView : UserControl, IInternalDropTarget
             {
                 if (!element.IsSelected)
                     vm.Select(element);
-                menu.Items.Add(Command(Loc.T("Ungroup"), null, "Ctrl+Shift+G", () => vm.Ungroup()));
+                menu.Items.Add(Command(Loc.T("Ungroup"), "Icon.Group", "Ctrl+Shift+G", () => vm.Ungroup()));
             }
             if (element is ImageElement)
             {
@@ -496,8 +497,8 @@ public partial class HierarchyView : UserControl, IInternalDropTarget
         menu.LayoutUpdated += FitRows;
     }
 
-    private static Geometry? Icon(string? key) =>
-        key != null && Application.Current != null && Application.Current.TryGetResource(key, null, out var res)
+    private static Geometry? Icon(string key) =>
+        Application.Current != null && Application.Current.TryGetResource(key, null, out var res)
             ? res as Geometry
             : null;
 
@@ -519,7 +520,7 @@ public partial class HierarchyView : UserControl, IInternalDropTarget
         });
     }
 
-    private static MenuItem Command(string header, string? icon, string gesture, Action action)
+    private static MenuItem Command(string header, string icon, string gesture, Action action)
     {
         var item = new MenuItem { Header = header, InputGesture = string.IsNullOrEmpty(gesture) ? null : KeyGesture.Parse(gesture) };
         SetMenuIcon(item, Icon(icon));

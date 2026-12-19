@@ -157,7 +157,7 @@ public partial class SceneRenderer
         return inside;
     }
 
-    /// <summary>Editable owners whose drawn shapes overlap a screen rectangle.</summary>
+    /// <summary>Editable owners on the gameplay layer whose drawn shapes overlap a screen rectangle.</summary>
     public async Task<List<SceneElement>> QueryRectAsync(SceneViewport viewport, Rect screenRect, CancellationToken cancellationToken)
     {
         if (_needsRebuild)
@@ -170,6 +170,9 @@ public partial class SceneRenderer
         int stamp = ++_stamp;
         foreach (var group in _groups)
         {
+            if (group.Factor != GameplayFactor)
+                continue;
+
             var a = viewport.ScreenToLevel(screenRect.TopLeft, group);
             var b = viewport.ScreenToLevel(screenRect.BottomRight, group);
             group.Grid.Query(RectEx.Box(a, b), stamp, candidates);
