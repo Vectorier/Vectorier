@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using Avalonia;
 using Vectorier.Models.Scene;
 
@@ -155,8 +157,8 @@ public partial class SceneRenderer
         return inside;
     }
 
-    /// <summary>Top-level elements whose items intersect a screen rectangle (rubber-band selection).</summary>
-    public List<SceneElement> QueryRect(SceneViewport viewport, Rect screenRect)
+    /// <summary>Editable owners whose drawn shapes overlap a screen rectangle.</summary>
+    public async Task<List<SceneElement>> QueryRectAsync(SceneViewport viewport, Rect screenRect, CancellationToken cancellationToken)
     {
         if (_needsRebuild)
             Rebuild();
@@ -168,31 +170,119 @@ public partial class SceneRenderer
         int stamp = ++_stamp;
         foreach (var group in _groups)
         {
-            // Rectangle selection only picks elements of the Default / Gameplay layer (factor 1).
-            if (Math.Abs(group.Factor - GameplayFactor) > 1e-9)
-                continue;
             var a = viewport.ScreenToLevel(screenRect.TopLeft, group);
             var b = viewport.ScreenToLevel(screenRect.BottomRight, group);
             group.Grid.Query(RectEx.Box(a, b), stamp, candidates);
         }
+
+        double seconds = AnimationClock.Seconds;
         foreach (var item in candidates)
         {
-            if (IsHidden(item) || IsLocked(item))
+            if (cancellationToken.IsCancellationRequested)
+                break;
+            if (seen.Contains(item.Owner) || IsHidden(item) || IsLocked(item))
                 continue;
-            // Cameras are picked by their icon, not by their whole view rectangle.
-            if (item.Element is CameraElement)
-            {
-                var o = Origin(item);
-                var hb = item.Element.GetLocalBounds().Translate(new Vector(o.X, o.Y));
-                var a = viewport.ScreenToLevel(screenRect.TopLeft, item.Group);
-                var b = viewport.ScreenToLevel(screenRect.BottomRight, item.Group);
-                if (!hb.Intersects(RectEx.Box(a, b)))
-                    continue;
-            }
-            var root = item.Owner.Root;
-            if (seen.Add(root))
-                result.Add(root);
+
+            if (await OverlapsMarqueeAsync(item, viewport, screenRect, seconds, cancellationToken) &&
+                !IsHidden(item) && !IsLocked(item) && seen.Add(item.Owner))
+                result.Add(item.Owner);
         }
         return result;
+    }
+
+    private async Task<bool> OverlapsMarqueeAsync(RenderItem item, SceneViewport viewport, Rect screen, double seconds,
+        CancellationToken cancellationToken)
+    {
+        var element = item.Element;
+        var corners = ItemScreenCorners(viewport, item);
+        if (!MarqueeOverlaps(corners, screen))
+            return false;
+
+        if (element is not (ImageElement or AnimationElement or ParticleElement))
+            return true;
+
+        if (element.SupportsColor && item.SpriteColor.A == 0)
+            return false;
+
+        var textures = _editor.Context.Textures;
+        var entry = textures.Find(element.Name);
+        if (entry == null)
+            return textures.IsMissing(element.Name); // The visible missing-texture marker.
+
+        var asset = await textures.GetAsync(entry.Name);
+        if (asset == null || cancellationToken.IsCancellationRequested)
+            return false;
+
+        var origin = Origin(item);
+        var (a, b, c, d) = element is ImageElement image
+            ? image.GetBasis()
+            : (element.Width, 0d, 0d, element.Height);
+        var unitToScreen = new Matrix(a, b, c, d, origin.X + element.X, origin.Y + element.Y) *
+            viewport.LevelToScreen(item.Group);
+        var (source, box, rotated) = asset.FramePlacement(new Rect(0, 0, 1, 1), asset.FrameAt(seconds));
+        if (source.Width <= 0 || source.Height <= 0)
+            return false;
+
+        var pixelsToUnit = Matrix.CreateTranslation(-source.X, -source.Y);
+        if (rotated)
+        {
+            pixelsToUnit *= Matrix.CreateScale(box.Height / source.Width, box.Width / source.Height) *
+                Matrix.CreateRotation(-Math.PI / 2) * Matrix.CreateTranslation(box.X, box.Bottom);
+        }
+        else
+        {
+            pixelsToUnit *= Matrix.CreateScale(box.Width / source.Width, box.Height / source.Height) *
+                Matrix.CreateTranslation(box.X, box.Y);
+        }
+
+        var pixelsToScreen = pixelsToUnit * unitToScreen;
+        if (!pixelsToScreen.HasInverse)
+            return false;
+
+        var toPixels = pixelsToScreen.Invert();
+        Point[] marquee = [screen.TopLeft.Transform(toPixels), screen.TopRight.Transform(toPixels),
+            screen.BottomRight.Transform(toPixels), screen.BottomLeft.Transform(toPixels)];
+        return MarqueeAlphaMask.Overlaps(asset.Bitmap, source, marquee);
+    }
+
+    internal static bool MarqueeOverlaps(ReadOnlySpan<Point> polygon, Rect box)
+    {
+        if (!PolygonBounds(polygon).Intersects(box))
+            return false;
+
+        var center = box.Center;
+        for (int i = 0; i < polygon.Length; i++)
+        {
+            var edge = polygon[(i + 1) % polygon.Length] - polygon[i];
+            if (edge.X == 0 && edge.Y == 0)
+                continue;
+
+            double nx = -edge.Y, ny = edge.X;
+            double min = double.PositiveInfinity, max = double.NegativeInfinity;
+            foreach (var point in polygon)
+            {
+                var projection = (point.X - center.X) * nx + (point.Y - center.Y) * ny;
+                min = Math.Min(min, projection);
+                max = Math.Max(max, projection);
+            }
+            double radius = (Math.Abs(nx) * box.Width + Math.Abs(ny) * box.Height) / 2;
+            if (min >= radius || max <= -radius)
+                return false;
+        }
+        return true;
+    }
+
+    internal static Rect PolygonBounds(ReadOnlySpan<Point> polygon)
+    {
+        double left = double.PositiveInfinity, top = double.PositiveInfinity;
+        double right = double.NegativeInfinity, bottom = double.NegativeInfinity;
+        foreach (var point in polygon)
+        {
+            left = Math.Min(left, point.X);
+            top = Math.Min(top, point.Y);
+            right = Math.Max(right, point.X);
+            bottom = Math.Max(bottom, point.Y);
+        }
+        return new Rect(left, top, right - left, bottom - top);
     }
 }

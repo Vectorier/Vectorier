@@ -57,26 +57,28 @@ public sealed class TextureAsset
     public void Draw(DrawingContext context, Rect dest, int frame = 0, Bitmap? tinted = null)
     {
         var Bitmap = tinted ?? this.Bitmap;
-        if (Frames == null)
+        var (source, box, rotated) = FramePlacement(dest, frame);
+        if (!rotated)
         {
-            context.DrawImage(Bitmap, new Rect(0, 0, Bitmap.PixelSize.Width, Bitmap.PixelSize.Height), dest);
-            return;
-        }
-
-        var f = Frames[Math.Clamp(frame, 0, Frames.Count - 1)];
-        double sx = dest.Width / Math.Max(1, f.RealSize.Width);
-        double sy = dest.Height / Math.Max(1, f.RealSize.Height);
-        var box = new Rect(dest.X + f.ResultBox.X * sx, dest.Y + f.ResultBox.Y * sy, f.ResultBox.Width * sx, f.ResultBox.Height * sy);
-
-        if (!f.Rotated)
-        {
-            context.DrawImage(Bitmap, f.Source, box);
+            context.DrawImage(Bitmap, source, box);
             return;
         }
 
         // Stored rotated 90° clockwise: rotate back counter-clockwise into the box.
         var transform = Matrix.CreateRotation(-Math.PI / 2) * Matrix.CreateTranslation(box.X, box.Y + box.Height);
         using (context.PushTransform(transform))
-            context.DrawImage(Bitmap, f.Source, new Rect(0, 0, box.Height, box.Width));
+            context.DrawImage(Bitmap, source, new Rect(0, 0, box.Height, box.Width));
+    }
+
+    internal (Rect Source, Rect Box, bool Rotated) FramePlacement(Rect dest, int frame)
+    {
+        if (Frames == null)
+            return (new Rect(0, 0, Bitmap.PixelSize.Width, Bitmap.PixelSize.Height), dest, false);
+
+        var f = Frames[Math.Clamp(frame, 0, Frames.Count - 1)];
+        double sx = dest.Width / Math.Max(1, f.RealSize.Width);
+        double sy = dest.Height / Math.Max(1, f.RealSize.Height);
+        var box = new Rect(dest.X + f.ResultBox.X * sx, dest.Y + f.ResultBox.Y * sy, f.ResultBox.Width * sx, f.ResultBox.Height * sy);
+        return (f.Source, box, f.Rotated);
     }
 }

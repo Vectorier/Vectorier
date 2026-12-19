@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Avalonia;
 using Avalonia.Input;
 using Vectorier.Models.Scene;
@@ -56,6 +57,7 @@ public sealed partial class SceneView
     private double _startZoom;
     private bool _dragStarted;
     private bool _rubberAdd;
+    private CancellationTokenSource? _marqueeQuery;
     private List<SceneElement> _targets = new();
     private TransformMemento? _memento;
     private RectHandle _rectHandle;
@@ -125,6 +127,7 @@ public sealed partial class SceneView
     protected override async void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
+        _marqueeQuery?.Cancel();
         if (IsGameView)
             return;
         if (_editor == null || Renderer == null)
@@ -580,8 +583,29 @@ public sealed partial class SceneView
                     }
                     else
                     {
-                        var found = Renderer.QueryRect(Viewport, rect);
-                        _editor.Select(found, _rubberAdd ? SelectMode.Add : SelectMode.Replace);
+                        var editor = _editor;
+                        var document = editor.Document;
+                        var selection = editor.Selection.ToArray();
+                        var mode = _rubberAdd ? SelectMode.Add : SelectMode.Replace;
+                        using var query = new CancellationTokenSource();
+                        _marqueeQuery?.Cancel();
+                        _marqueeQuery = query;
+                        try
+                        {
+                            InvalidateVisual();
+                            var found = await Renderer.QueryRectAsync(Viewport, rect, query.Token);
+                            if (query.IsCancellationRequested || _editor != editor || editor.Document != document ||
+                                IsGameView || !editor.Selection.SequenceEqual(selection))
+                                return;
+                            var elements = document.AllElements().ToHashSet();
+                            editor.Select(found.Where(elements.Contains), mode);
+                            pos = _lastPointer;
+                        }
+                        finally
+                        {
+                            if (ReferenceEquals(_marqueeQuery, query))
+                                _marqueeQuery = null;
+                        }
                     }
                     UpdateCursor(pos);
                     InvalidateVisual();
