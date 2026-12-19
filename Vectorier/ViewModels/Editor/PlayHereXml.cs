@@ -17,7 +17,7 @@ public static class PlayHereXml
     private const double TriggerHeight = 1000;
 
     /// <summary>
-    /// Removes the level's cameras; adds, at (x, y) on the main layer, a spawn, a camera and a trigger making the
+    /// Replaces the level's camera markers; adds, at (x, y) on the main layer, a spawn, a camera and a trigger making the
     /// camera follow the player (AI 0) once it is inside; and starts the player's models at that spawn.
     /// </summary>
     public static void Apply(XDocument xml, double x, double y)
@@ -30,8 +30,8 @@ public static class PlayHereXml
             root.Add(track);
         }
 
-        foreach (var camera in track.Descendants("Camera").ToList())
-            camera.Remove();
+        // Camera actions in triggers still need to run.
+        track.Descendants("Object").Elements("Content").Elements("Camera").Remove();
 
         var content = MainLayerContent(track);
         content.Add(new XElement("Spawn",
