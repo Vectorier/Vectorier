@@ -47,7 +47,11 @@ public sealed partial class InspectorViewModel
     public double Skew
     {
         get => (Target as ImageElement)?.Skew ?? default;
-        set { EditSelected(_editTargets.OfType<ImageElement>(), t => t.Skew = value); }
+        set
+        {
+            if (Target is ImageElement && double.IsFinite(value) && !SameDisplayedNumber(value, Skew))
+                EditSelected(_editTargets.OfType<ImageElement>(), t => t.Skew = value);
+        }
     }
 
     public bool FlipX
@@ -155,7 +159,11 @@ public sealed partial class InspectorViewModel
     public double Radius
     {
         get => (Target as ItemElement)?.Radius ?? default;
-        set { EditSelected(_editTargets.OfType<ItemElement>(), t => t.Radius = value); }
+        set
+        {
+            if (Target is ItemElement && double.IsFinite(value) && !SameDisplayedNumber(value, Radius))
+                EditSelected(_editTargets.OfType<ItemElement>(), t => t.Radius = value);
+        }
     }
 
     public int GroupId
@@ -173,19 +181,31 @@ public sealed partial class InspectorViewModel
     public double AccelerationX
     {
         get => (Target as AnimationElement)?.AccelerationX ?? default;
-        set { EditSelected(_editTargets.OfType<AnimationElement>(), t => t.AccelerationX = value); }
+        set
+        {
+            if (Target is AnimationElement && double.IsFinite(value) && !SameDisplayedNumber(value, AccelerationX, 4))
+                EditSelected(_editTargets.OfType<AnimationElement>(), t => t.AccelerationX = value);
+        }
     }
 
     public double AccelerationUp
     {
         get => (Target as AnimationElement)?.AccelerationUp ?? default;
-        set { EditSelected(_editTargets.OfType<AnimationElement>(), t => t.AccelerationUp = value); }
+        set
+        {
+            if (Target is AnimationElement && double.IsFinite(value) && !SameDisplayedNumber(value, AccelerationUp, 4))
+                EditSelected(_editTargets.OfType<AnimationElement>(), t => t.AccelerationUp = value);
+        }
     }
 
     public double Time
     {
         get => (Target as AnimationElement)?.Time ?? default;
-        set { EditSelected(_editTargets.OfType<AnimationElement>(), t => t.Time = value); }
+        set
+        {
+            if (Target is AnimationElement && double.IsFinite(value) && !SameDisplayedNumber(value, Time))
+                EditSelected(_editTargets.OfType<AnimationElement>(), t => t.Time = value);
+        }
     }
 
     public int ParticleType

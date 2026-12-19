@@ -410,12 +410,24 @@ public sealed partial class EditorViewModel
 
     private static readonly Regex TrailingIndex = new(@"^(.*?)(_\d+|\(\d+\))$", RegexOptions.Compiled);
 
-    /// <summary>
-    /// Makes a spawn name unique within its root. Menu creation uses "Name(1)", duplicates use "Name_1".
-    /// </summary>
+    private static bool SpawnAppearsIn(SceneElement element, ModeSelection mode)
+    {
+        for (SceneElement? current = element; current != null; current = current.Parent)
+            if (current.Selection != ModeSelection.All && current.Selection != mode)
+                return false;
+        return true;
+    }
+
+    /// <summary>Indexes duplicate names within the same root and game mode.</summary>
     private string UniqueSpawnName(SpawnElement spawn, string desired, bool menuStyle)
     {
-        var used = SpawnScope(spawn).Where(s => !ReferenceEquals(s, spawn)).Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
+        bool common = SpawnAppearsIn(spawn, ModeSelection.CommonMode);
+        bool hunter = SpawnAppearsIn(spawn, ModeSelection.HunterMode);
+        var used = SpawnScope(spawn)
+            .Where(s => !ReferenceEquals(s, spawn) &&
+                ((common && SpawnAppearsIn(s, ModeSelection.CommonMode)) ||
+                 (hunter && SpawnAppearsIn(s, ModeSelection.HunterMode))))
+            .Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
         if (!used.Contains(desired))
             return desired;
 

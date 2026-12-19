@@ -406,6 +406,8 @@ public sealed partial class InspectorViewModel : ObservableObject
             return;
 
         double start = horizontal ? anchor.X : anchor.Y;
+        if (SameDisplayedNumber(value, start))
+            return;
         if (_editTargets.Length == 1)
         {
             if (horizontal)
@@ -444,7 +446,7 @@ public sealed partial class InspectorViewModel : ObservableObject
         get => Target is ImageElement image ? -image.Rotation : 0;
         set
         {
-            if (double.IsFinite(value))
+            if (CanRotate && double.IsFinite(value) && !SameDisplayedNumber(value, Rotation))
                 EditSelected(_editTargets.OfType<ImageElement>(), t => t.Rotation = -value);
         }
     }
@@ -455,12 +457,16 @@ public sealed partial class InspectorViewModel : ObservableObject
 
     public bool IsTrickArea => Target is AreaElement { IsTrick: true };
 
+    // The number fields can write their formatted value back when the Inspector refreshes.
+    private static bool SameDisplayedNumber(double value, double current, int digits = 3) =>
+        Math.Round(value, digits) == Math.Round(current, digits);
+
     public double Width
     {
         get => Target == null ? 0 : Target.HasSize ? Target.Width : Target.GetLocalBounds().Width;
         set
         {
-            if (!double.IsFinite(value)) return;
+            if (!CanResize || !double.IsFinite(value) || SameDisplayedNumber(value, Width)) return;
             EditSelected(_editTargets.Where(t => t.HasSize && t.CanResize), t =>
             {
                 double size = Math.Max(t.IntegerTransform ? 1 : 0, Snap(t, value));
@@ -480,7 +486,7 @@ public sealed partial class InspectorViewModel : ObservableObject
         get => Target == null ? 0 : Target.HasSize ? Target.Height : Target.GetLocalBounds().Height;
         set
         {
-            if (!double.IsFinite(value)) return;
+            if (!CanResize || !double.IsFinite(value) || SameDisplayedNumber(value, Height)) return;
             EditSelected(_editTargets.Where(t => t.HasSize && t.CanResize), t =>
             {
                 double size = Math.Max(t.IntegerTransform ? 1 : 0, Snap(t, value));
@@ -508,7 +514,7 @@ public sealed partial class InspectorViewModel : ObservableObject
         get => Target == null ? Layers.Default : Target.LayerEditable ? Target.EffectiveLayer : Layers.Default;
         set
         {
-            if (value != null)
+            if (LayerEditable && value != null && value != Layer)
                 EditSelected(_editTargets.Where(t => t.LayerEditable && t.Parent == null), t => t.Layer = value);
         }
     }
@@ -518,7 +524,8 @@ public sealed partial class InspectorViewModel : ObservableObject
         get => Target?.Order ?? 0;
         set
         {
-            EditSelected(_editTargets.Where(t => t.LayerEditable), t => t.Order = value);
+            if (OrderEditable && value != Order)
+                EditSelected(_editTargets.Where(t => t.LayerEditable), t => t.Order = value);
         }
     }
 
@@ -531,6 +538,8 @@ public sealed partial class InspectorViewModel : ObservableObject
         get => Target?.Selection ?? ModeSelection.All;
         set
         {
+            if (!SupportsSelection || value == Selection)
+                return;
             var targets = _editTargets.Where(t => t.Type is not (ElementType.Comment or ElementType.Unknown) && t.Selection != value).ToArray();
             var error = targets.OfType<CameraElement>().Select(camera => Editor.ValidateCameraSelection(camera, value))
                 .FirstOrDefault(message => message != null);
@@ -553,7 +562,11 @@ public sealed partial class InspectorViewModel : ObservableObject
     public Color Color
     {
         get => ColorTarget?.Color ?? Colors.White;
-        set => EditSelected(_editTargets.Where(t => t.SupportsColor), t => t.Color = value);
+        set
+        {
+            if (HasColor && value != Color)
+                EditSelected(_editTargets.Where(t => t.SupportsColor), t => t.Color = value);
+        }
     }
 
     public string ReferenceText => Target is ObjectElement obj
