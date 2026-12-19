@@ -364,7 +364,7 @@ public partial class SceneRenderer
                     {
                         string text = !EditorPreferences.ShowAreaType ? area.Name
                             : area.AreaType == "Trick" && !string.IsNullOrEmpty(area.ItemName) ? $"{area.Name} [Trick: {area.ItemName}]" : $"{area.Name} [{area.AreaType}]";
-                        DrawLabel(context, text, r, 11, LabelBrush, wrap: true);
+                        DrawLabel(context, text, r, 11, LabelColor, wrap: true);
                     }
                     return animatedTrick;
                 }
@@ -373,14 +373,14 @@ public partial class SceneRenderer
                     var r = ScreenRect(e, o, m);
                     DrawBox(context, r, TriggerFill, EditorPreferences.ShowOutline ? TriggerOutline : null);
                     if (EditorPreferences.ShowTriggerText)
-                        DrawLabel(context, trigger.Name, r, 11, LabelBrush, wrap: true);
+                        DrawLabel(context, trigger.Name, r, 11, LabelColor, wrap: true);
                     return false;
                 }
             case CommentElement comment:
                 {
                     var r = ScreenRect(e, o, m);
                     DrawBox(context, r, CommentFill, CommentOutline);
-                    DrawLabel(context, comment.Name, r, 12, CommentText, wrap: true);
+                    DrawLabel(context, comment.Name, r, 12 * comment.TextSize, comment.TextColor, wrap: true, bold: comment.Bold);
                     return false;
                 }
             case BuildingMarkerElement marker:
@@ -388,7 +388,7 @@ public partial class SceneRenderer
                     var center = new Point(o.X + marker.X, o.Y + marker.Y);
                     DrawMarker(context, m, center, marker.IsIn ? Colors.LimeGreen : Colors.Red);
                     var r = ScreenRect(e, o, m);
-                    DrawCaption(context, marker.IsIn ? Loc.T("In") : Loc.T("Out"), new Point(r.Center.X, r.Bottom + 2), marker.IsIn ? Brushes.DarkGreen : Brushes.DarkRed);
+                    DrawCaption(context, marker.IsIn ? Loc.T("In") : Loc.T("Out"), new Point(r.Center.X, r.Bottom + 2), marker.IsIn ? Colors.DarkGreen : Colors.DarkRed);
                     return false;
                 }
             case SpawnElement spawn:
@@ -406,7 +406,7 @@ public partial class SceneRenderer
                         context.DrawLine(redPen, r.TopLeft, r.BottomRight);
                         context.DrawLine(redPen, r.TopRight, r.BottomLeft);
                     }
-                    DrawCaption(context, spawn.Name, new Point(r.Center.X, r.Bottom + 2), Brushes.DarkRed);
+                    DrawCaption(context, spawn.Name, new Point(r.Center.X, r.Bottom + 2), Colors.DarkRed);
                     return false;
                 }
             case ItemElement it:
@@ -434,7 +434,7 @@ public partial class SceneRenderer
                     var sc = center.Transform(m);
                     DrawCameraIcon(context, sc);
                     string mode = camera.Selection switch { ModeSelection.CommonMode => Loc.T("Camera (Common)"), ModeSelection.HunterMode => Loc.T("Camera (Hunter)"), _ => Loc.T("Camera") };
-                    DrawCaption(context, mode, new Point(sc.X, sc.Y + 14), CameraIconBrush);
+                    DrawCaption(context, mode, new Point(sc.X, sc.Y + 14), CameraIconBrush.Color);
                     return false;
                 }
         }
@@ -530,15 +530,15 @@ public partial class SceneRenderer
         }
     }
 
-    private LabelText GetText(string text, double size, IBrush brush, double maxWidth)
+    private LabelText GetText(string text, double size, Color color, double maxWidth, bool bold = false)
     {
-        uint color = brush is ISolidColorBrush sb ? sb.Color.ToUInt32() : 0;
-        var key = (text, size, color, Math.Round(maxWidth));
+        var key = (text, size, color, Math.Round(maxWidth), bold);
         if (_texts.TryGetValue(key, out var label))
             return label;
         if (_texts.Count > 4000)
             _texts.Clear();
-        var formatted = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, LabelTypeface, size, brush);
+        var typeface = bold ? BoldLabelTypeface : LabelTypeface;
+        var formatted = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, size, new SolidColorBrush(color));
         if (maxWidth > 0)
             formatted.MaxTextWidth = maxWidth;
         label = new LabelText(formatted);
@@ -546,16 +546,18 @@ public partial class SceneRenderer
         return label;
     }
 
-    private void DrawLabel(DrawingContext context, string? text, Rect r, double size, IBrush brush, bool wrap = false)
+    private void DrawLabel(DrawingContext context, string? text, Rect r, double size, Color color, bool wrap = false, bool bold = false)
     {
-        if (string.IsNullOrEmpty(text) || r.Width < 14 || r.Height < 10)
+        if (string.IsNullOrEmpty(text) || !(size >= 0.01) || r.Width < 14 || r.Height < 10)
             return;
         const double pad = 3;
         var inner = r.Deflate(pad);
         if (inner.Width <= 0 || inner.Height <= 0)
             return;
+        // Avalonia rejects font sizes above this limit.
+        const double maxFontSize = 35791;
         // Wrapping widths are quantized so zooming does not lay the text out again every frame.
-        var ft = GetText(text, size, brush, wrap ? Math.Max(8, Math.Floor(inner.Width / 6) * 6) : 0);
+        var ft = GetText(text, Math.Min(size, maxFontSize), color, wrap ? Math.Max(8, Math.Floor(inner.Width / 6) * 6) : 0, bold);
 
         var anchor = EditorPreferences.TextAnchor;
         int col = (int)anchor % 3, row = (int)anchor / 3;
@@ -566,11 +568,11 @@ public partial class SceneRenderer
             ft.Draw(context, new Point(x, y));
     }
 
-    private void DrawCaption(DrawingContext context, string? text, Point topCenter, IBrush brush)
+    private void DrawCaption(DrawingContext context, string? text, Point topCenter, Color color)
     {
         if (string.IsNullOrEmpty(text))
             return;
-        var ft = GetText(text, 10, brush, 0);
+        var ft = GetText(text, 10, color, 0);
         // Captions stay inside the decoration margin used for culling.
         double width = Math.Min(ft.Width, DecorationMarginPixels * 1.8);
         var area = new Rect(topCenter.X - width / 2, topCenter.Y, width, ft.Height);

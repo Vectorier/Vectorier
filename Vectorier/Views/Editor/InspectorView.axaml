@@ -387,8 +387,20 @@
                             <Border Classes="component">
                                 <StackPanel Spacing="4">
                                     <TextBlock Classes="component-title" Text="{l:Tr 'Comment'}" />
-                                    <TextBlock Classes="dim" TextWrapping="Wrap" Text="{l:Tr 'Editor-only note; its text is its name. Saved as an XML comment the game ignores.'}" />
                                     <TextBox Text="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).Name, UpdateSourceTrigger=LostFocus}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" />
+                                    <Grid Classes="row" ColumnDefinitions="90,*">
+                                        <TextBlock Text="{l:Tr 'Text Size'}" />
+                                        <NumericUpDown Grid.Column="1" Value="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).TextSize, Converter={x:Static c:DoubleToDecimalConverter.Instance}}"
+                                                       FormatString="0.###" Minimum="0" Increment="0.1" ShowButtonSpinner="False" />
+                                    </Grid>
+                                    <Grid Classes="row" ColumnDefinitions="90,*">
+                                        <TextBlock Text="{l:Tr 'Bold'}" />
+                                        <CheckBox Grid.Column="1" IsChecked="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).Bold}" />
+                                    </Grid>
+                                    <Grid Classes="row" ColumnDefinitions="90,*">
+                                        <TextBlock Text="{l:Tr 'Text Color'}" />
+                                        <ColorPicker Grid.Column="1" HorizontalAlignment="Left" Color="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).TextColor}" IsAlphaEnabled="True" />
+                                    </Grid>
                                 </StackPanel>
                             </Border>
                         </DataTemplate>

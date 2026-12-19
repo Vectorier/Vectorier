@@ -56,7 +56,7 @@ public partial class ProjectWindowViewModel
         {
             string path = VPath.Combine(_editor.Project.XmlRoot, file);
             var doc = await ObjectFileOps.ReadAsync(path);
-            var definitions = await Assets.Objects.GetFileDefinitionsAsync(file);
+            var definitions = building ? await _editor.LoadObjectFileDefinitionsAsync(file) : Array.Empty<ObjectDefinition>();
             foreach (var xml in doc.Root?.Element("Objects")?.Elements("Object") ?? Enumerable.Empty<XElement>())
             {
                 if (!building)
@@ -67,7 +67,6 @@ public partial class ProjectWindowViewModel
                 var def = definitions.FirstOrDefault(d => d.Name == (string?)xml.Attribute("Name"));
                 if (def == null)
                     continue;
-                _editor.BuildDefinition(def);
                 var (inPt, outPt, box) = ObjectFileOps.ComputeBuilding(def.Content, def.In, def.Out);
                 ObjectFileOps.WriteBuildingAttributes(xml, inPt, outPt, box);
             }

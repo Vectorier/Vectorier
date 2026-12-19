@@ -33,15 +33,15 @@ public sealed partial class SceneRenderer
     private static readonly Pen CollisionOutline = new(new SolidColorBrush(Color.FromArgb(0xFF, 0x00, 0x00, 0xFF)), 1);
     private static readonly SolidColorBrush CommentFill = new(Color.FromArgb(0x38, 0x00, 0xC8, 0x00));
     private static readonly Pen CommentOutline = new(new SolidColorBrush(Color.FromArgb(0xFF, 0x00, 0x8A, 0x00)), 1);
-    private static readonly SolidColorBrush CommentText = new(Color.FromArgb(0xFF, 0x00, 0x55, 0x00));
     private static readonly Pen SelectionPen = new(new SolidColorBrush(Color.FromRgb(0x00, 0xC8, 0x30)), 2);
     private static readonly Pen CameraPen = new(new SolidColorBrush(Color.FromArgb(0xC0, 0x40, 0x40, 0x40)), 1, new DashStyle(new double[] { 6, 4 }, 0));
     private static readonly SolidColorBrush CameraIconBrush = new(Color.FromRgb(0x30, 0x30, 0x30));
     private static readonly Pen MissingPen = new(new SolidColorBrush(Color.FromRgb(0xE0, 0x00, 0xA0)), 1, new DashStyle(new double[] { 4, 3 }, 0));
-    private static readonly SolidColorBrush LabelBrush = new(Color.FromRgb(0x20, 0x20, 0x20));
+    private static readonly Color LabelColor = Color.FromRgb(0x20, 0x20, 0x20);
     private static readonly SolidColorBrush ModelBrush = new(Colors.Black);
     private static readonly SolidColorBrush ItemFallback = new(Color.FromArgb(0xC0, 0xF0, 0xB0, 0x00));
     private static readonly Typeface LabelTypeface = new(FontFamily.Default);
+    private static readonly Typeface BoldLabelTypeface = new(FontFamily.Default, FontStyle.Normal, FontWeight.Bold);
 
     private readonly EditorViewModel _editor;
     private readonly List<RenderItem> _items = new();
@@ -54,8 +54,7 @@ public sealed partial class SceneRenderer
     // Reused every frame (no per-frame allocations while panning or dragging).
     private readonly List<RenderItem> _candidates = new();
     private Matrix[] _matrices = Array.Empty<Matrix>();
-    // Recorded labels by (text, size, color, wrap width).
-    private readonly Dictionary<(string, double, uint, double), LabelText> _texts = new();
+    private readonly Dictionary<(string Text, double Size, Color Color, double Width, bool Bold), LabelText> _texts = new();
     private readonly Dictionary<string, (Geometry? Geometry, Rect Bounds, bool Loaded)> _models = new(StringComparer.OrdinalIgnoreCase);
     private bool _needsRebuild = true;
     private int _stamp;

@@ -38,6 +38,11 @@ public sealed class ObjectDefinition
     public string Name { get; }
     public string SourceFile { get; }
 
+    // The same XML can resolve to different objects in another set lookup.
+    internal ObjectDefinition CreateUnbuiltCopy() => _text != null
+        ? new ObjectDefinition(Name, SourceFile, _header, _text)
+        : new ObjectDefinition(Name, SourceFile, _header);
+
     /// <summary>The whole Object element (parsed from its text each time it is asked for: only building it needs it).</summary>
     public XElement Xml => _xml ?? XElement.Parse(_text!);
 

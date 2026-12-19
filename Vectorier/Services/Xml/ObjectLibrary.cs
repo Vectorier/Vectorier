@@ -196,26 +196,25 @@ public sealed class ObjectLibrary
                 continue;
             }
             foreach (var def in loaded.Ordered)
-                table.Definitions[def.Name] = def;
+                table.Definitions[def.Name] = def.CreateUnbuiltCopy();
         }
         foreach (var loaded in cityLoaded)
         {
             foreach (var def in loaded.Ordered)
-                table.Definitions[def.Name] = def;
+                table.Definitions[def.Name] = def.CreateUnbuiltCopy();
         }
         return table;
     }
 
     /// <summary>
-    /// Definition table for an objects file opened in the Project Window: its own definitions plus those of
-    /// the files it references through Sets (its own entries win).
+    /// Adds the file and its declared sets to a fresh project lookup, with the file's own definitions last.
+    /// Returns just the definitions listed in the file, in file order.
     /// </summary>
-    public async Task<DefinitionTable> ResolveForFileAsync(string fileName)
+    public async Task<IReadOnlyList<ObjectDefinition>> ResolveForFileAsync(string fileName, DefinitionTable table)
     {
         var file = await LoadFileAsync(fileName);
-        var table = new DefinitionTable();
         if (file == null)
-            return table;
+            return Array.Empty<ObjectDefinition>();
 
         var direct = file.NestedSets.ToList();
         var all = (await NestedAsync(direct, direct.Append(fileName))).Concat(direct).ToList();
@@ -225,11 +224,12 @@ public sealed class ObjectLibrary
             if (nestedFile == null)
                 continue;
             foreach (var def in nestedFile.Ordered)
-                table.Definitions[def.Name] = def;
+                table.Definitions[def.Name] = def.CreateUnbuiltCopy();
         }
-        foreach (var def in file.Ordered)
+        var definitions = file.Ordered.Select(def => def.CreateUnbuiltCopy()).ToList();
+        foreach (var def in definitions)
             table.Definitions[def.Name] = def;
-        return table;
+        return definitions;
     }
 }
 

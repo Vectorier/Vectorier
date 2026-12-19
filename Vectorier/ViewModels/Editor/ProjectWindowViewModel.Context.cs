@@ -221,13 +221,8 @@ public partial class ProjectWindowViewModel
                     break;
                 case PwContext.Objects when folder?.FileName != null:
                     {
-                        var table = await Assets.Objects.ResolveForFileAsync(folder.FileName);
-                        var reader = new SceneXmlReader(table);
-                        foreach (var def in await Assets.Objects.GetFileDefinitionsAsync(folder.FileName))
-                        {
-                            reader.BuildDefinition(def);
+                        foreach (var def in await _editor.LoadObjectFileDefinitionsAsync(folder.FileName))
                             items.Add(new PwItem(def.Name, def.Name) { Definition = def });
-                        }
                         // Objects that contain themselves are loaded without the self-reference (see SceneXmlReader).
                         var cyclic = items.Where(i => SceneXmlReader.CyclicReferences.ContainsKey(i.Label)).Select(i => i.Label).ToList();
                         if (cyclic.Count > 0)

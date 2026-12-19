@@ -138,27 +138,54 @@ public partial class EditorViewModel
         return await Context.Objects.ResolveSetsAsync(ground, city);
     }
 
+    internal async Task<IReadOnlyList<ObjectDefinition>> LoadObjectFileDefinitionsAsync(string file)
+    {
+        var settings = (ObjectEdit?.LevelDocument ?? Document).Settings;
+        var table = await ResolveAllSetsAsync(settings.GroundSets, settings.CitySets);
+        var definitions = await Context.Objects.ResolveForFileAsync(file, table);
+        var reader = new SceneXmlReader(table);
+        foreach (var definition in definitions)
+            reader.BuildDefinition(definition);
+        return definitions;
+    }
+
     public bool IsBuildingFile(string file) =>
         _fileIsBuilding.TryGetValue(file, out bool building) ? building : file.StartsWith("buildings", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// The level's Sets from the objects it uses: the file of every definition placed in the level, Building files
-    /// as City and Object files as Ground (files already listed keep their order).
+    /// The level's Sets include the files used by placed objects and their nested references.
+    /// Building files go in City and Object files in Ground. Files already listed keep their order.
     /// </summary>
     public (List<string> City, List<string> Ground) ComputeAutoSets(SceneDocument? document = null)
     {
         document ??= ObjectEdit?.LevelDocument ?? Document;
-        var used = document.AllElements().OfType<ObjectElement>()
-            .Select(o => o.Reference?.SourceFile)
-            .Where(f => !string.IsNullOrEmpty(f))
-            .Select(f => f!)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var visited = new HashSet<ObjectDefinition>();
+        var placed = ReferencesIn(document.AllElements()).ToList();
+        var placedFiles = placed.Select(def => def.SourceFile).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var pending = new Stack<ObjectDefinition>(placed);
+        while (pending.TryPop(out var definition))
+        {
+            if (!visited.Add(definition))
+                continue;
+            if (!string.IsNullOrEmpty(definition.SourceFile))
+                used.Add(definition.SourceFile);
+            foreach (var reference in ReferencesIn(definition.Content.SelectMany(SceneDocument.Walk)))
+                pending.Push(reference);
+        }
+
+        static IEnumerable<ObjectDefinition> ReferencesIn(IEnumerable<SceneElement> elements) =>
+            elements.OfType<ObjectElement>().Select(o => o.Reference).OfType<ObjectDefinition>();
+
         List<string> Ordered(IEnumerable<string> previous, bool building)
         {
             var wanted = used.Where(f => IsBuildingFile(f) == building).ToList();
             var result = previous.Where(p => wanted.Contains(p, StringComparer.OrdinalIgnoreCase)).ToList();
-            result.AddRange(wanted.Where(w => !result.Contains(w, StringComparer.OrdinalIgnoreCase)).OrderBy(w => w, StringComparer.OrdinalIgnoreCase));
+            var added = wanted.Where(w => !result.Contains(w, StringComparer.OrdinalIgnoreCase))
+                .OrderBy(w => w, StringComparer.OrdinalIgnoreCase).ToList();
+            // New dependencies go below the files providing objects placed in the level.
+            result.InsertRange(0, added.Where(f => !placedFiles.Contains(f)));
+            result.AddRange(added.Where(placedFiles.Contains));
             return result;
         }
         return (Ordered(document.Settings.CitySets, true), Ordered(document.Settings.GroundSets, false));

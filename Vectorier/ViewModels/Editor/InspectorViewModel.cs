@@ -579,6 +579,36 @@ public sealed partial class InspectorViewModel : ObservableObject
 
     public int ChildCount => Target is ObjectElement obj ? obj.Children.Count : 0;
 
+    public double TextSize
+    {
+        get => Target is CommentElement comment ? comment.TextSize : CommentElement.DefaultTextSize;
+        set
+        {
+            if (Target is CommentElement && double.IsFinite(value) && value >= 0 && !SameDisplayedNumber(value, TextSize))
+                EditSelected(_editTargets.OfType<CommentElement>(), t => t.TextSize = value);
+        }
+    }
+
+    public bool Bold
+    {
+        get => Target is CommentElement { Bold: true };
+        set
+        {
+            if (Target is CommentElement && value != Bold)
+                EditSelected(_editTargets.OfType<CommentElement>(), t => t.Bold = value);
+        }
+    }
+
+    public Color TextColor
+    {
+        get => Target is CommentElement comment ? comment.TextColor : Colors.Black;
+        set
+        {
+            if (Target is CommentElement && value != TextColor)
+                EditSelected(_editTargets.OfType<CommentElement>(), t => t.TextColor = value);
+        }
+    }
+
     /// <summary>Trick Areas directly inside the selected Object (its children, then its definition's content).</summary>
     public IReadOnlyList<TrickAreaEntry> TrickAreas
     {

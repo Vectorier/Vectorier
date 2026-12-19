@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Xml.Linq;
+using Avalonia.Media;
 using Vectorier.Models.Scene;
 
 namespace Vectorier.Services.Xml;
@@ -664,6 +665,9 @@ public sealed class SceneXmlReader
         public double Width { get; set; }
         public double Height { get; set; }
         public string Text { get; set; } = string.Empty;
+        public double Size { get; set; } = CommentElement.DefaultTextSize;
+        public bool Bold { get; set; }
+        public string? TextColor { get; set; }
     }
 
     private static bool TryReadComment(XComment comment, out CommentElement element)
@@ -686,6 +690,9 @@ public sealed class SceneXmlReader
                 Y = data.Y,
                 Width = data.Width,
                 Height = data.Height,
+                TextSize = double.IsFinite(data.Size) && data.Size >= 0 ? data.Size : CommentElement.DefaultTextSize,
+                Bold = data.Bold,
+                TextColor = XmlHelpers.TryParseRgba(data.TextColor, out var color) ? color : Colors.Black,
             };
             return true;
         }
@@ -704,6 +711,9 @@ public sealed class SceneXmlReader
             Width = Math.Round(comment.Width, 3),
             Height = Math.Round(comment.Height, 3),
             Text = comment.Name,
+            Size = comment.TextSize,
+            Bold = comment.Bold,
+            TextColor = XmlHelpers.ToRgba(comment.TextColor),
         };
         // JSON keeps quotes and line breaks safe; "--" is not allowed inside XML comments.
         string json = JsonSerializer.Serialize(data);
