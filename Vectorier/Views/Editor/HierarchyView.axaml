@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:l="using:Vectorier.Services.Localization"
+             xmlns:c="using:Vectorier.Controls"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Vectorier.ViewModels.Editor"
              x:Class="Vectorier.Views.Editor.HierarchyView"
@@ -81,7 +82,7 @@
                     </StackPanel>
                 </DockPanel>
             </Border>
-            <TextBox DockPanel.Dock="Top" Margin="4" PlaceholderText="{l:Tr 'Search…'}" Text="{Binding Hierarchy.FilterText}" />
+            <c:SearchBox DockPanel.Dock="Top" Margin="4" PlaceholderText="{l:Tr 'Search…'}" Text="{Binding Hierarchy.FilterText}" />
             <Panel>
                 <ListBox Name="RowList" Classes="rows" ItemsSource="{Binding Hierarchy.Rows}" Background="Transparent" BorderThickness="0"
                          SelectionMode="Single" ScrollViewer.HorizontalScrollBarVisibility="Auto" Padding="0,0,0,16">

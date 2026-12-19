@@ -255,6 +255,18 @@
     </Style>
     <Style Selector="TextBox">
         <Setter Property="MinHeight" Value="22" />
+        <Setter Property="SelectionBrush" Value="{DynamicResource AppTextSelection}" />
+        <Setter Property="SelectionForegroundBrush" Value="White" />
+    </Style>
+    <Style Selector="Button.search-clear">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Padding" Value="2" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Width" Value="18" />
+        <Setter Property="Height" Value="18" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
     <!-- ===== Buttons ===== -->

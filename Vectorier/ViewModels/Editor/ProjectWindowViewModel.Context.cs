@@ -296,8 +296,6 @@ public partial class ProjectWindowViewModel
         if (keys.Count == 0)
             return;
         _pendingReveal = keys.ToHashSet(StringComparer.Ordinal);
-        if (SearchText.Length > 0 && !_allItems.Any(i => _pendingReveal.Contains(i.Key)))
-            SearchText = string.Empty; // a search hiding them would make the reveal pointless
 
         // The folder they are in: the object file, or the cached folder of the first key (Unorganized when none).
         PwFolder? target;
@@ -323,6 +321,13 @@ public partial class ProjectWindowViewModel
     {
         if (_pendingReveal is not { } keys)
             return;
+        if (!string.IsNullOrWhiteSpace(SearchText) && _allItems.Any(i =>
+            keys.Contains(i.Key) && (_tutorialItems?.Invoke(i) ?? true) && !Items.Contains(i)))
+        {
+            SearchText = string.Empty;
+            ApplyFilter();
+        }
+
         var found = Items.Where(i => keys.Contains(i.Key)).ToList();
         if (found.Count == 0)
             return; // not loaded here yet (another folder is loading): try again after it

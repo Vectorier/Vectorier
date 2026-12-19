@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:l="using:Vectorier.Services.Localization"
+             xmlns:c="using:Vectorier.Controls"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Vectorier.ViewModels.Dialogs"
              x:Class="Vectorier.Views.Dialogs.KeybindsView"
@@ -39,7 +40,7 @@
             <!-- Groups -->
             <Border BorderBrush="{DynamicResource AppBorder}" BorderThickness="0,0,1,0">
                 <DockPanel>
-                    <TextBox DockPanel.Dock="Top" Margin="8,8,8,4" PlaceholderText="{l:Tr 'Search…'}" Text="{Binding SearchText}" />
+                    <c:SearchBox DockPanel.Dock="Top" Margin="8,8,8,4" PlaceholderText="{l:Tr 'Search…'}" Text="{Binding SearchText}" />
                     <ListBox ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}" Background="Transparent"
                              BorderThickness="0" Margin="4,0,4,4">
                         <ListBox.ItemTemplate>

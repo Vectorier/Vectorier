@@ -26,6 +26,12 @@ public partial class HierarchyView : UserControl, IInternalDropTarget
         InitializeComponent();
         // Focusable so a click on a row takes the keyboard focus (shortcuts then reach the Editor's handler).
         RowList.Focusable = true;
+        // The ListBox only virtualizes; selection is drawn by the rows themselves.
+        RowList.SelectionChanged += (_, _) =>
+        {
+            if (RowList.SelectedIndex >= 0)
+                RowList.SelectedIndex = -1;
+        };
         RowList.AddHandler(PointerPressedEvent, OnRowPressed, RoutingStrategies.Tunnel);
         RowList.AddHandler(PointerReleasedEvent, OnRowReleased, RoutingStrategies.Bubble, handledEventsToo: true);
         RowList.DoubleTapped += OnRowDoubleTapped;
@@ -232,17 +238,6 @@ public partial class HierarchyView : UserControl, IInternalDropTarget
             ShowContextMenu(row.Element);
     }
 
-    protected override void OnLoaded(RoutedEventArgs e)
-    {
-        base.OnLoaded(e);
-        // The ListBox only virtualizes; selection is drawn by the rows themselves.
-        RowList.SelectionChanged += (_, _) =>
-        {
-            if (RowList.SelectedIndex >= 0)
-                RowList.SelectedIndex = -1;
-        };
-    }
-
     private void OnRowReleased(object? sender, PointerReleasedEventArgs e)
     {
         if (_vm == null || _pressedRow == null || InternalDrag.IsDragging)
@@ -442,6 +437,7 @@ public partial class HierarchyView : UserControl, IInternalDropTarget
             });
             pasteInto.IsEnabled = vm.HasClipboard && element is ObjectElement;
             menu.Items.Add(pasteInto);
+            menu.Items.Add(Command(Loc.T("Move To View"), "Icon.Move", "Ctrl+Alt+F", () => vm.MoveToViewCommand.Execute(null)));
             menu.Items.Add(Command(Loc.T("Delete"), "Icon.Delete", "Delete", () => vm.DeleteCommand.Execute(null)));
             menu.Items.Add(new Separator());
             menu.Items.Add(Command(Loc.T("Group"), "Icon.Group", "Ctrl+G", () => vm.GroupCommand.Execute(null)));
@@ -464,11 +460,32 @@ public partial class HierarchyView : UserControl, IInternalDropTarget
             if (hierarchy)
                 AddFolding();
             menu.Items.Add(new Separator());
-            menu.Items.Add(Command(Loc.T("Move To View"), "Icon.Move", "Ctrl+Alt+F", () => vm.MoveToViewCommand.Execute(null)));
             menu.Items.Add(Command(Loc.T("Frame in Scene"), "Icon.Crosshair", "F", () => vm.RequestFrame(element)));
         }
 
+        if (element == null && vm.HasSelection)
+            menu.Items.Add(Command(Loc.T("Move To View"), "Icon.Move", "Ctrl+Alt+F", () => vm.MoveToViewCommand.Execute(null)));
+
+        FitContextMenuRows(menu);
         menu.Open(target);
+    }
+
+    private static void FitContextMenuRows(ContextMenu menu)
+    {
+        // Shared columns can finish measuring after the popup has picked its width.
+        void FitRows(object? sender, EventArgs e)
+        {
+            var viewport = menu.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.ScrollContentPresenter>().FirstOrDefault();
+            if (viewport == null || viewport.Bounds.Width <= 0)
+                return;
+
+            menu.LayoutUpdated -= FitRows;
+            var rowWidth = menu.Items.OfType<MenuItem>().Max(item => item.DesiredSize.Width);
+            if (rowWidth > viewport.Bounds.Width)
+                menu.MinWidth = Math.Ceiling(menu.Bounds.Width + rowWidth - viewport.Bounds.Width);
+        }
+
+        menu.LayoutUpdated += FitRows;
     }
 
     private static PathIcon? Icon(string key) =>

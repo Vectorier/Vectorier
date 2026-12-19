@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:l="using:Vectorier.Services.Localization"
+             xmlns:c="using:Vectorier.Controls"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Vectorier.ViewModels.Editor"
              x:Class="Vectorier.Views.Editor.TriggerEditorView"
@@ -142,7 +143,7 @@
                     <Border Classes="panel" Margin="4,4,0,0">
                         <DockPanel Margin="4">
                             <TextBlock DockPanel.Dock="Top" Text="{l:Tr 'Loops'}" FontWeight="SemiBold" />
-                            <TextBox DockPanel.Dock="Top" Margin="0,4" PlaceholderText="{l:Tr 'Search…'}" Text="{Binding LoopSearch}" />
+                            <c:SearchBox DockPanel.Dock="Top" Margin="0,4" PlaceholderText="{l:Tr 'Search…'}" Text="{Binding LoopSearch}" />
                             <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,4,0,0">
                                 <Button HorizontalAlignment="Stretch" Command="{Binding AddLoopCommand}">
                                     <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center"><PathIcon Data="{StaticResource Icon.Plus}" /><TextBlock Text="{l:Tr 'New Loop'}" /></StackPanel>

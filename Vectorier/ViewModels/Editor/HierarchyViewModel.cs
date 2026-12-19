@@ -18,6 +18,11 @@ public sealed partial class HierarchyViewModel : ObservableObject
     {
         _editor = editor;
         editor.StructureChanged += Rebuild;
+        editor.ElementChanged += (_, property) =>
+        {
+            if (property == nameof(SceneElement.Name) && !string.IsNullOrWhiteSpace(FilterText))
+                Rebuild();
+        };
     }
 
     /// <summary>

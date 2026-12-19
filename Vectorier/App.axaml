@@ -39,6 +39,7 @@
                     <SolidColorBrush x:Key="AppForegroundDim" Color="#6D6D6D" />
                     <SolidColorBrush x:Key="AppHover" Color="#E5F1FB" />
                     <SolidColorBrush x:Key="AppSelection" Color="#CCE8FF" />
+                    <SolidColorBrush x:Key="AppTextSelection" Color="#0063B1" />
                     <SolidColorBrush x:Key="AppSelectionBorder" Color="#99D1FF" />
                     <SolidColorBrush x:Key="AppAccent" Color="#0078D7" />
                     <SolidColorBrush x:Key="AppIconForeground" Color="#3A3A3A" />
@@ -61,6 +62,7 @@
                     <SolidColorBrush x:Key="AppForegroundDim" Color="#9A9A9A" />
                     <SolidColorBrush x:Key="AppHover" Color="#3A3D41" />
                     <SolidColorBrush x:Key="AppSelection" Color="#264F78" />
+                    <SolidColorBrush x:Key="AppTextSelection" Color="#2864A2" />
                     <SolidColorBrush x:Key="AppSelectionBorder" Color="#3B76AE" />
                     <SolidColorBrush x:Key="AppAccent" Color="#4CA3F0" />
                     <SolidColorBrush x:Key="AppIconForeground" Color="#D4D4D4" />

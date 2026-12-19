@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:l="using:Vectorier.Services.Localization"
+             xmlns:c="using:Vectorier.Controls"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Vectorier.ViewModels.ProjectManager"
              x:Class="Vectorier.Views.ProjectManager.ProjectManagerView"
@@ -52,7 +53,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6"
                             IsVisible="{Binding SelectedPage.HasSearch, FallbackValue=False}">
                     <PathIcon Data="{StaticResource Icon.Search}" />
-                    <TextBox Width="240" PlaceholderText="{l:Tr 'Search…'}" Text="{Binding SelectedPage.SearchText, FallbackValue=''}" />
+                    <c:SearchBox Width="240" PlaceholderText="{l:Tr 'Search…'}" Text="{Binding SelectedPage.SearchText, FallbackValue=''}" />
                 </StackPanel>
             </DockPanel>
         </Border>

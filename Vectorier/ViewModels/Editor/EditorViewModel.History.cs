@@ -11,9 +11,8 @@ namespace Vectorier.ViewModels.Editor;
 
 /// <summary>
 /// Undo/redo by whole-scene snapshots. Changes are detected from element property notifications and coalesced
-/// into one step per input (a drag, a slider, a typed value), committed when the input ends. Selection changes are
-/// steps too (they share the snapshot). Hierarchy expansion survives undo; while the Dynamic Editor is open each
-/// step also holds its timelines.
+/// into one step per input (a drag, a slider, a typed value), committed when the input ends. Each step remembers
+/// the selection and the Dynamic Editor's timelines.
 /// </summary>
 public sealed partial class EditorViewModel
 {
@@ -39,7 +38,6 @@ public sealed partial class EditorViewModel
     private bool _pending;
     private int _gestureDepth;
     private int _suppressTracking;
-    private bool _selectionPending;
     private bool _restoring;
     private DispatcherTimer? _commitTimer;
 
@@ -47,15 +45,15 @@ public sealed partial class EditorViewModel
     private static readonly TimeSpan CommitDelay = TimeSpan.FromMilliseconds(450);
     private readonly HashSet<SceneElement> _tracked = new();
 
-    public bool CanUndo => _undo.Count > 0 || _pending || _selectionPending;
-    public bool CanRedo => _redo.Count > 0;
+    public bool CanUndo => _undo.Count > 0 || _pending;
+    public bool CanRedo => !_pending && _redo.Count > 0;
 
     private void ResetHistory()
     {
         _undo.Clear();
         _redo.Clear();
         _pending = false;
-        _selectionPending = false;
+        _commitTimer?.Stop();
         _gestureDepth = 0;
         _version = ++_versionCounter;
         _savedVersion = Document.HasLocation ? _version : -1;
@@ -114,18 +112,18 @@ public sealed partial class EditorViewModel
     {
         if (_suppressTracking > 0)
             return;
+        bool firstChange = !_pending;
         _pending = true;
         IsDirty = true;
+        if (firstChange)
+            RaiseHistoryChanged();
         ScheduleCommit();
     }
 
-    /// <summary>Selection changed: recorded as its own undo step (except while undoing / redoing).</summary>
-    private void MarkSelectionChanged()
+    private void RememberSelection()
     {
-        if (_restoring || _suppressTracking > 0 || _baseline == null)
-            return;
-        _selectionPending = true;
-        ScheduleCommit();
+        if (!_pending && !_restoring && _suppressTracking == 0 && _gestureDepth == 0 && _baseline != null)
+            _baseline = _baseline with { Selection = Selection.Select(e => e.Id).ToArray() };
     }
 
     /// <summary>Outside a gesture, commits after a short pause so a burst of changes is one step.</summary>
@@ -174,8 +172,12 @@ public sealed partial class EditorViewModel
         if (_pending && _baseline != null)
         {
             _pending = false;
-            RestoreEntry(_baseline, full: true);
+            RestoreEntry(_baseline);
             IsDirty = _version != _savedVersion;
+        }
+        else
+        {
+            RememberSelection();
         }
     }
 
@@ -193,7 +195,6 @@ public sealed partial class EditorViewModel
             if (!_restoring)
                 Dynamics.OnChangeCommitted();
             _pending = false;
-            _selectionPending = false;
             if (_baseline != null)
             {
                 _undo.Add(_baseline);
@@ -208,29 +209,13 @@ public sealed partial class EditorViewModel
             return;
         }
 
-        if (_selectionPending)
-        {
-            _selectionPending = false;
-            var ids = Selection.Select(e => e.Id).ToArray();
-            if (_baseline == null || ids.SequenceEqual(_baseline.Selection))
-            {
-                RaiseHistoryChanged();
-                return;
-            }
-            // Same scene, other selection: the snapshot is shared.
-            _undo.Add(_baseline);
-            if (_undo.Count > MaxUndo)
-                _undo.RemoveAt(0);
-            _redo.Clear();
-            _baseline = _baseline with { Selection = ids };
-            RaiseHistoryChanged();
-        }
+        RememberSelection();
     }
 
     [RelayCommand]
     public void Undo()
     {
-        if (IsInGesture)
+        if (IsInGesture || _restoring)
             return;
         // While painting, Ctrl+Z takes back strokes.
         if (Paint.IsActive)
@@ -251,7 +236,7 @@ public sealed partial class EditorViewModel
     [RelayCommand]
     public void Redo()
     {
-        if (IsInGesture)
+        if (IsInGesture || _restoring)
             return;
         CommitPending();
         if (_redo.Count == 0 || _baseline == null)
@@ -263,22 +248,11 @@ public sealed partial class EditorViewModel
         StatusText = Loc.T("Redo");
     }
 
-    private async void RestoreEntry(HistoryEntry entry, bool full = false)
+    private async void RestoreEntry(HistoryEntry entry)
     {
         _restoring = true;
         try
         {
-            if (!full && _baseline != null && ReferenceEquals(entry.State, _baseline.State))
-            {
-                // Only the selection differs.
-                _baseline = entry;
-                ClearSelectionSilently();
-                SelectByIds(entry.Selection);
-                RaiseSelectionChanged();
-                RaiseHistoryChanged();
-                return;
-            }
-
             var previousSets = (Document.Settings.CitySets.ToList(), Document.Settings.GroundSets.ToList());
             // The Hierarchy keeps what was expanded (elements are recreated from the snapshot).
             var expanded = Document.AllElements().Where(e => e.IsExpanded).Select(e => e.Id).ToHashSet();

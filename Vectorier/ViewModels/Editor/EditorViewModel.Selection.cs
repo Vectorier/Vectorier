@@ -147,7 +147,10 @@ public sealed partial class EditorViewModel
         OnPropertyChanged(nameof(Selection));
         SelectionChanged?.Invoke();
         SceneInvalidated?.Invoke();
-        MarkSelectionChanged();
+        if (_pending && !_restoring && _suppressTracking == 0 && !IsInGesture)
+            CommitPending();
+        else
+            RememberSelection();
         MoveToViewCommand.NotifyCanExecuteChanged();
         CutCommand.NotifyCanExecuteChanged();
         CopyCommand.NotifyCanExecuteChanged();
@@ -182,7 +185,7 @@ public sealed partial class EditorViewModel
     private void MoveToView() => MoveToViewRequested?.Invoke();
 
     [RelayCommand]
-    private void SelectAll() => Select(Document.Roots.Where(e => IsTypeVisible(e.Type)).ToList());
+    private void SelectAll() => Select(Document.Roots.Where(e => !e.IsLockedInScene));
 
     /// <summary>Expands the Hierarchy down to the element so it becomes visible there.</summary>
     /// <summary>H: hides the selected elements in the Scene, or shows them again when they are all hidden.</summary>
