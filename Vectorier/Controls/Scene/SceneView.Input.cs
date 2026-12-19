@@ -500,8 +500,7 @@ public sealed partial class SceneView
         {
             _memento = new TransformMemento(_targets);
         }
-        if (e.Pointer.Type == PointerType.Mouse && _gizmoHandle != GizmoHandle.None &&
-            _mode is InteractionMode.Move or InteractionMode.Scale)
+        if (e.Pointer.Type == PointerType.Mouse && _gizmoHandle != GizmoHandle.None && _mode == InteractionMode.Scale)
             pos = WrapTransformPointer(pos);
         ApplyTransform(pos, e.KeyModifiers);
     }
