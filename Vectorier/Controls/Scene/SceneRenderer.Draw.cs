@@ -378,9 +378,11 @@ public partial class SceneRenderer
                 }
             case CommentElement comment:
                 {
-                    var r = ScreenRect(e, o, m);
-                    DrawBox(context, r, CommentFill, CommentOutline);
-                    DrawLabel(context, comment.Name, r, 12 * comment.TextSize, comment.TextColor, wrap: true, bold: comment.Bold);
+                    var bounds = new Rect(o.X + comment.X, o.Y + comment.Y, comment.Width, comment.Height).Normalize();
+                    DrawBox(context, bounds.TransformToAABB(m), CommentFill, CommentOutline);
+                    // Lay out the text in level units so it zooms with the box.
+                    using (context.PushTransform(m))
+                        DrawLabel(context, comment.Name, bounds, 24 * comment.TextSize, comment.TextColor, wrap: true, bold: comment.Bold);
                     return false;
                 }
             case BuildingMarkerElement marker:
