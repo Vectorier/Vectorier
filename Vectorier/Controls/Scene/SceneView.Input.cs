@@ -61,6 +61,8 @@ public sealed partial class SceneView
     private List<SceneElement> _targets = new();
     private TransformMemento? _memento;
     private RectHandle _rectHandle;
+    private int _rectClickCount;
+    private bool _rectToggle;
     private Rect _rectStart;
     private Matrix _rectToScreen;
     private char _axis; // 'X', 'Y' or '\0' for modal transforms
@@ -127,6 +129,8 @@ public sealed partial class SceneView
     protected override async void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
+        var cycleAnchor = _rectCycleAnchor;
+        _rectCycleAnchor = null;
         _marqueeQuery?.Cancel();
         _dragWrapOffset = default;
         if (IsGameView)
@@ -276,13 +280,20 @@ public sealed partial class SceneView
             return;
         }
 
-        // Rect tool zones on the current selection.
-        if (Tool == EditorTool.Rect && _editor.HasSelection && e.ClickCount < 2)
+        bool ctrl = (mods & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
+        bool shift = (mods & KeyModifiers.Shift) != 0;
+
+        // Wait for release to pick. Even the second press can start a group drag.
+        if (Tool == EditorTool.Rect && _editor.HasSelection)
         {
             var zone = RectZone(pos);
             if (zone != RectHandle.None && (mods & KeyModifiers.Alt) == 0)
             {
                 _rectHandle = zone;
+                _rectToggle = ctrl || shift;
+                _rectClickCount = _editor.Selection.Count > 1 ? 1 : e.ClickCount;
+                if (!_rectToggle && _rectClickCount == 2)
+                    _rectCycleAnchor = cycleAnchor;
                 var targets = _editor.GetTopmostSelection();
                 (_rectStart, _rectToScreen) = RectFrame(Viewport, targets);
                 _pivotScreen = _rectStart.Center.Transform(_rectToScreen);
@@ -292,8 +303,6 @@ public sealed partial class SceneView
         }
 
         var hit = Renderer.HitTest(Viewport, pos);
-        bool ctrl = (mods & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
-        bool shift = (mods & KeyModifiers.Shift) != 0;
 
         if (hit == null)
         {
@@ -303,7 +312,7 @@ public sealed partial class SceneView
             return;
         }
 
-        var target = ResolveClick(hit.Owner, ctrl || shift ? 1 : e.ClickCount, pos);
+        var target = ResolveClick(hit.Owner, ctrl || shift ? 1 : e.ClickCount, pos, cycleAnchor);
         if (ctrl || shift)
         {
             _editor.Select(target, SelectMode.Toggle);
@@ -348,8 +357,46 @@ public sealed partial class SceneView
     /// is selected, then it loops back to the topmost element. Only elements of the same root Object are cycled.
     /// </summary>
     private SceneElement? _cyclePick;
+    private Point _cyclePoint;
+    private SceneElement? _rectCycleAnchor;
 
-    private SceneElement ResolveClick(SceneElement element, int clickCount, Point screen)
+    private void PickRectClick()
+    {
+        if (_editor == null || Renderer == null)
+            return;
+
+        var anchor = _rectCycleAnchor;
+        _rectCycleAnchor = null;
+        var hit = Renderer.HitTest(Viewport, _pressScreen);
+        if (hit == null)
+        {
+            if (!_rectToggle && _rectHandle == RectHandle.Move && _editor.Selection.Count > 1)
+                _editor.ClearSelection();
+            return;
+        }
+
+        if (_rectToggle)
+        {
+            _cyclePick = null;
+            _editor.Select(hit.Owner, SelectMode.Toggle);
+            return;
+        }
+
+        if (_rectClickCount >= 2)
+        {
+            _editor.Select(ResolveClick(hit.Owner, _rectClickCount, _pressScreen, anchor));
+            return;
+        }
+
+        // A double click should continue from the previous depth even if its first click picked the front image.
+        if (_editor.Selection.Count == 1 && _cyclePick != null && _cyclePick == _editor.ActiveElement &&
+            Distance(_pressScreen, _cyclePoint) < DragThreshold)
+            _rectCycleAnchor = _cyclePick;
+        _cyclePick = null;
+        _editor.Select(hit.Owner);
+    }
+
+    private SceneElement ResolveClick(SceneElement element, int clickCount, Point screen, SceneElement? cycleAnchor = null)
     {
         if (Renderer == null || _editor == null)
             return element;
@@ -367,6 +414,7 @@ public sealed partial class SceneView
         }
         // Cycle from the top: loose elements in front, then the first Object reached (its elements, then the Object
         // itself). An Object hides whatever is behind it, so elements outside it further down are never reached.
+        _cyclePoint = screen;
         var anchor = current is { IsSelected: true } && (hits.Contains(current) || hits.Any(h => h.IsDescendantOf(current)))
             ? current : element;
         var cycle = new List<SceneElement>();
@@ -385,6 +433,8 @@ public sealed partial class SceneView
         cycle = cycle.Distinct().ToList();
         if (cycle.Count == 0)
             return element;
+        if (clickCount == 2 && current == element && cycleAnchor != null && cycle.Contains(cycleAnchor))
+            anchor = cycleAnchor;
         int index = cycle.IndexOf(anchor);
         if (index < 0)
             return _cyclePick = cycle[0];
@@ -668,6 +718,10 @@ public sealed partial class SceneView
                     _memento = null;
                     if (dragged)
                         _editor.EndGesture();
+                    else if (released == InteractionMode.RectTransform &&
+                             e.InitialPressMouseButton == MouseButton.Left &&
+                             Math.Abs(pos.X - _pressScreen.X) < DragThreshold && Math.Abs(pos.Y - _pressScreen.Y) < DragThreshold)
+                        PickRectClick();
                     // Keep Alt held after an Alt-drag to keep stamping duplicates.
                     if (dragged && _altStampArmed && (e.KeyModifiers & KeyModifiers.Alt) != 0)
                         StartStamp(pos);
