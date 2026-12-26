@@ -347,15 +347,38 @@ public sealed partial class InspectorViewModel : ObservableObject
         set
         {
             var targets = _editTargets.Where(t => t.NameEditable && t.Type == Target?.Type).ToArray();
-            if (targets.Any(t => t is ObjectElement { Children.Count: > 0 }) && Editor.ResolveDefinitionName(value) != null)
+            if (ValidateName(targets, value) is { } error)
             {
-                // Objects with a definition cannot have children: a group keeps its name.
-                Editor.StatusText = Loc.F("'{0}' is an object definition; an Object with children cannot use its name.", value);
+                Editor.StatusText = error;
                 OnPropertyChanged();
                 return;
             }
             EditSelected(targets, t => t.Name = value);
         }
+    }
+
+    private string? ValidateName(IEnumerable<SceneElement> targets, string name)
+    {
+        if (targets.Any(t => t is ObjectElement { Children.Count: > 0 }) && Editor.ResolveDefinitionName(name) != null)
+            return Loc.F("'{0}' is an object definition; an Object with children cannot use its name.", name);
+        return null;
+    }
+
+    [RelayCommand]
+    private async System.Threading.Tasks.Task RenameActive()
+    {
+        if (Editor.ActiveElement is not { NameEditable: true } element)
+            return;
+
+        string? name = await AppServices.Dialogs.PromptAsync(Loc.T("Rename"), Loc.T("Name:"), element.Name,
+            text => ValidateName([element], text.Trim()), Loc.T("Rename"));
+        if (name == null || name == element.Name || !ReferenceEquals(Editor.ActiveElement, element) || !element.NameEditable)
+            return;
+
+        // F2 leaves the rest of the selection alone.
+        Editor.CommitPending();
+        element.Name = name;
+        Editor.CommitPending();
     }
 
     // ================= TRANSFORM ================= //

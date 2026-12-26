@@ -2,9 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
-using System.Threading.Channels;
 using System.Threading.Tasks;
-using Avalonia.Threading;
 using Vectorier.Services.IO;
 using Vectorier.Services.Localization;
 using Vectorier.ViewModels.Editor;
@@ -34,7 +32,6 @@ public sealed partial class CollabSession
     {
         if (IsActive)
             return Loc.T("You are already in a Live Collaboration session.");
-        var inbox = Channel.CreateUnbounded<(CollabMsg Message, byte[] Bytes)>();
         CollabConnection connection;
         ui.Report(Loc.F("Connecting to {0}…", $"{code.Host}:{code.Port}"), null);
         try
@@ -50,10 +47,7 @@ public sealed partial class CollabSession
             return Loc.F("Could not reach the host at {0}.\n\nMake sure Radmin VPN is running on both computers and that you are in the same network as the host, and that the Session ID is the current one.\n\n{1}", $"{code.Host}:{code.Port}", ex.Message);
         }
 
-        void OnReceived(CollabConnection c, CollabMsg m, byte[] b) => inbox.Writer.TryWrite((m, b));
-        void OnClosed(CollabConnection c, string? r) => inbox.Writer.TryComplete();
-        connection.Received += OnReceived;
-        connection.Closed += OnClosed;
+        var inbox = connection.Inbox;
         connection.Start();
         connection.Send(new HelloMsg(CollabWire.Protocol, Convert.ToBase64String(code.Secret), SafeName(userName), null));
 
@@ -61,9 +55,9 @@ public sealed partial class CollabSession
         {
             while (true)
             {
-                if (!await inbox.Reader.WaitToReadAsync(token))
+                if (!await inbox.WaitToReadAsync(token))
                     throw new CollabJoinException(Loc.T("The connection to the host was lost."));
-                if (inbox.Reader.TryRead(out var item))
+                if (inbox.TryRead(out var item))
                 {
                     if (item.Message is ClosedMsg closed)
                         throw new CollabJoinException(closed.Reason switch
@@ -72,6 +66,7 @@ public sealed partial class CollabSession
                             "auth" => Loc.T("The Session ID is not valid anymore (the host may have restarted the session)."),
                             "version" => Loc.T("The host uses another version of Vectorier."),
                             "busy" => Loc.T("The session is full."),
+                            "files" => Loc.T("The host could not read the project files."),
                             "stopped" => Loc.T("The host ended the session."),
                             _ => Loc.T("The host closed the connection."),
                         });
@@ -104,41 +99,48 @@ public sealed partial class CollabSession
             string root = resolution.Root!;
             CollabProjectFiles.Recover(root);
 
-            // 3. Comparing the files (content hashes, not names or sizes).
-            ManifestMsg? manifest = null;
-            while (manifest == null)
-            {
-                var (message, _) = await NextAsync();
-                if (message is ManifestMsg m)
-                    manifest = m;
-            }
-            var hostFiles = new Dictionary<string, ManifestEntry>(StringComparer.Ordinal);
-            foreach (var entry in manifest.Files)
-            {
-                if (!CollabProjectFiles.IsSafe(root, entry.Path) || entry.Size < 0)
-                    throw new CollabJoinException(Loc.F("The host listed an unsafe file path: {0}", entry.Path));
-                hostFiles[entry.Path] = entry;
-            }
+            // The level comes from the live editor. Leave any local XML alone until the user saves.
             ui.Report(Loc.T("Checking the project files…"), null);
-            var local = await CollabProjectFiles.BuildManifestAsync(root, token);
-            var download = hostFiles.Values.Where(e => !local.TryGetValue(e.Path, out var mine) || mine.Hash != e.Hash).ToList();
-            var extra = local.Keys.Where(p => !hostFiles.ContainsKey(p)).ToList();
-            if (download.Count > 0 || extra.Count > 0)
+            var local = await CollabProjectFiles.BuildManifestAsync(root, accepted.LevelPath, token);
+            var approvedDownloads = new HashSet<string>(StringComparer.Ordinal);
+            var approvedRemovals = new HashSet<string>(StringComparer.Ordinal);
+            var hostFiles = new Dictionary<string, ManifestEntry>(StringComparer.Ordinal);
+            var reply = await NextAsync();
+            List<LevelOp> snapshot;
+            for (int attempt = 0; ; attempt++)
             {
-                long bytes = download.Sum(e => e.Size);
-                string message = Loc.F("Your copy of \"{0}\" differs from the host's.", accepted.ProjectName) + "\n\n";
-                if (download.Count > 0)
-                    message += Loc.F("{0} file(s) to download ({1}).", download.Count, CollabProjectFiles.FormatSize(bytes)) + "\n";
-                if (extra.Count > 0)
-                    message += Loc.F("{0} file(s) the host does not have will be moved to a backup (.vectorier/collab/backup).", extra.Count) + "\n";
-                if (!await ui.AskAsync(Loc.T("Project Files"), message.TrimEnd(), Loc.T("Download and Join"), Loc.T("Cancel")))
-                    throw new CollabJoinException(Loc.T("Cancelled."));
-            }
+                if (reply.Message is not ManifestMsg manifest)
+                    throw new CollabJoinException(Loc.T("Expected a project file list from the host."));
+                if (attempt >= 8)
+                    throw new CollabJoinException(Loc.T("The project files keep changing or could not be read. Please try joining again."));
 
-            // 4. Downloading into the staging folder, verified file by file.
-            var stager = new CollabStager(root, "join", download);
-            try
-            {
+                hostFiles.Clear();
+                foreach (var entry in manifest.Files)
+                {
+                    if (!CollabProjectFiles.IsSafe(root, entry.Path) || entry.Size < 0)
+                        throw new CollabJoinException(Loc.F("The host listed an unsafe file path: {0}", entry.Path));
+                    if (!string.Equals(entry.Path, accepted.LevelPath, StringComparison.OrdinalIgnoreCase))
+                        hostFiles[entry.Path] = entry;
+                }
+
+                var download = hostFiles.Values.Where(e => !local.TryGetValue(e.Path, out var mine) || mine.Hash != e.Hash).ToList();
+                var extra = local.Keys.Where(p => !hostFiles.ContainsKey(p)).ToList();
+                if (download.Any(e => !approvedDownloads.Contains(e.Path)) || extra.Any(p => !approvedRemovals.Contains(p)))
+                {
+                    long bytes = download.Sum(e => e.Size);
+                    string message = Loc.F("Your copy of \"{0}\" differs from the host's.", accepted.ProjectName) + "\n\n";
+                    if (download.Count > 0)
+                        message += Loc.F("{0} file(s) to download ({1}).", download.Count, CollabProjectFiles.FormatSize(bytes)) + "\n";
+                    if (extra.Count > 0)
+                        message += Loc.F("{0} file(s) the host does not have will be moved to a backup (.vectorier/collab/backup).", extra.Count) + "\n";
+                    if (!await ui.AskAsync(Loc.T("Project Files"), message.TrimEnd(), Loc.T("Download and Join"), Loc.T("Cancel")))
+                        throw new CollabJoinException(Loc.T("Cancelled."));
+                    approvedDownloads.UnionWith(download.Select(e => e.Path));
+                    approvedRemovals.UnionWith(extra);
+                }
+
+                // A revised list reuses files already verified in staging.
+                using var stager = new CollabStager(root, "join", download);
                 var missing = stager.Missing.ToList();
                 if (missing.Count > 0)
                 {
@@ -146,45 +148,49 @@ public sealed partial class CollabSession
                     connection.Send(new FileRequestMsg(missing.Select(e => e.Path).ToList()));
                     while (!stager.IsComplete)
                     {
-                        var (message, bytes) = await NextAsync();
-                        if (message is FileChunkMsg chunk)
-                        {
-                            stager.Write(chunk, bytes);
-                            ui.Report(Loc.F("Downloading project files… {0} of {1}", CollabProjectFiles.FormatSize(stager.ReceivedBytes), CollabProjectFiles.FormatSize(total)),
-                                total == 0 ? null : Math.Min(1, stager.ReceivedBytes / (double)total));
-                        }
+                        reply = await NextAsync();
+                        if (reply.Message is ManifestMsg)
+                            break;
+                        if (reply.Message is not FileChunkMsg { Transfer: "join" } chunk)
+                            throw new CollabJoinException(Loc.T("Unexpected data while downloading the project."));
+                        stager.Write(chunk, reply.Bytes);
+                        ui.Report(Loc.F("Downloading project files… {0} of {1}", CollabProjectFiles.FormatSize(stager.ReceivedBytes), CollabProjectFiles.FormatSize(total)),
+                            total == 0 ? null : Math.Min(1, stager.ReceivedBytes / (double)total));
                     }
+                    if (!stager.IsComplete)
+                        continue;
                 }
-                // 5. Installing: backups first, all or nothing.
-                ui.Report(Loc.T("Installing the project files…"), null);
-                CollabProjectFiles.Install(root, stager.Completed, extra);
-                stager.Clean();
-            }
-            finally
-            {
-                stager.Dispose();
-            }
 
-            // 6. The level.
-            connection.Send(new SyncedMsg());
-            ui.Report(Loc.T("Loading the shared level…"), null);
-            List<LevelOp>? snapshot = null;
-            while (snapshot == null)
-            {
-                var (message, bytes) = await NextAsync();
-                if (message is LevelMsg)
-                    snapshot = Decompress(bytes);
+                connection.Send(new SyncedMsg());
+                ui.Report(Loc.T("Loading the shared level…"), null);
+                reply = await NextAsync();
+                if (reply.Message is ManifestMsg)
+                    continue;
+                if (reply.Message is not LevelMsg level)
+                    throw new CollabJoinException(Loc.T("Expected the shared level from the host."));
+                token.ThrowIfCancellationRequested();
+                snapshot = await Task.Run(() => CollabWire.Decompress(reply.Bytes), token);
+                token.ThrowIfCancellationRequested();
+                _sequence = level.Sequence;
+                _resyncing = false;
+                ui.Report(Loc.T("Installing the project files…"), null);
+                if (stager.Completed.Count > 0 || extra.Count > 0)
+                    CollabProjectFiles.Install(root, stager.Completed, extra);
+                stager.Clean();
+                break;
             }
 
             var project = resolution.Project!;
-            ui.Finish();
-            var editor = new EditorViewModel(project, accepted.LevelName, VPath.Combine(project.Path, accepted.LevelPath));
-            AppServices.Shell.Show(editor);
-            var started = DateTime.UtcNow;
-            while (editor.IsLoading && DateTime.UtcNow - started < TimeSpan.FromSeconds(60))
+            ui.Report(Loc.T("Loading the shared level…"), null);
+            var editor = new EditorViewModel(project, accepted.LevelName, null);
+            while (editor.IsLoading)
                 await Task.Delay(50, token);
+            token.ThrowIfCancellationRequested();
+            if (!connection.IsOpen)
+                throw new CollabJoinException(Loc.T("The connection to the host was lost."));
+            editor.Document.FilePath = VPath.Combine(project.Path, accepted.LevelPath);
 
-            // 7. Live: from here on, messages go to the session.
+            // From here on, messages go to the session.
             MyId = accepted.YourId;
             _pending.Clear();
             _nextBatch = 0;
@@ -194,20 +200,11 @@ public sealed partial class CollabSession
             AttachEditor(editor, root, accepted.LevelPath);
             LevelSync!.LoadSnapshot(snapshot);
             _files = new CollabFileSync(this, root, accepted.LevelPath, isHost: false, hostFiles);
-            connection.Received -= OnReceived;
-            connection.Closed -= OnClosed;
-            connection.Received += (c, m, b) => Dispatcher.UIThread.Post(() => ParticipantReceive(m, b));
-            connection.Closed += (c, r) => Dispatcher.UIThread.Post(() =>
-            {
-                if (ReferenceEquals(_connection, c))
-                    EndFromHost(r ?? "lost");
-            });
-            // Whatever arrived meanwhile.
-            while (inbox.Reader.TryRead(out var late))
-                ParticipantReceive(late.Message, late.Bytes);
-            if (!connection.IsOpen)
-                EndFromHost("lost");
+            ui.Finish();
+            AppServices.Shell.Show(editor);
+            // Keep the same reader so edits arriving during the load stay in order.
             joined = true;
+            _ = ReceiveHostAsync(connection);
             return null;
         }
         catch (CollabJoinException ex)
@@ -220,13 +217,40 @@ public sealed partial class CollabSession
         }
         catch (Exception ex)
         {
-            return Loc.F("Joining failed: {0}\n\nYour project was not changed (an interrupted install is undone automatically).", ex.Message);
+            return Loc.F("Joining failed: {0}", ex.Message);
         }
         finally
         {
             if (!joined)
+            {
+                if (_connection == connection)
+                {
+                    _connection = null;
+                    DetachEditor();
+                    Role = CollabRole.None;
+                    Code = null;
+                }
                 await connection.CloseWithAsync(new LeaveMsg());
+            }
         }
+    }
+
+    private async Task ReceiveHostAsync(CollabConnection connection)
+    {
+        long start = Environment.TickCount64;
+        await foreach (var item in connection.Inbox.ReadAllAsync())
+        {
+            if (_connection != connection)
+                return;
+            ParticipantReceive(item.Message, item.Bytes);
+            if (Environment.TickCount64 - start >= 12)
+            {
+                await Task.Delay(1);
+                start = Environment.TickCount64;
+            }
+        }
+        if (_connection == connection)
+            EndFromHost("lost");
     }
 
     private sealed class CollabJoinException(string message) : Exception(message);

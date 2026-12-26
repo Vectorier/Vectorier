@@ -61,7 +61,7 @@ public static class CollabProjectFiles
 
     // ================= MANIFEST ================= //
 
-    public static async Task<Dictionary<string, ManifestEntry>> BuildManifestAsync(string root, CancellationToken token = default)
+    public static async Task<Dictionary<string, ManifestEntry>> BuildManifestAsync(string root, string levelPath, CancellationToken token = default)
     {
         return await Task.Run(() =>
         {
@@ -72,7 +72,7 @@ public static class CollabProjectFiles
             {
                 token.ThrowIfCancellationRequested();
                 string rel = Relative(root, file);
-                if (IsIgnored(rel))
+                if (IsIgnored(rel) || string.Equals(rel, levelPath, StringComparison.OrdinalIgnoreCase))
                     continue;
                 if (HashFile(file) is { } entry)
                     result[rel] = new ManifestEntry(rel, entry.Size, entry.Hash);
@@ -118,13 +118,38 @@ public static class CollabProjectFiles
 
     // ================= SENDING ================= //
 
+    // Don't hold up a save while someone downloads a large file over a slow link.
+    internal static async Task<FileStream> OpenDownloadCopyAsync(string root, ManifestEntry file, CancellationToken token)
+    {
+        string folder = Path.Combine(CollabFolder(root), "outgoing");
+        Directory.CreateDirectory(folder);
+        var copy = new FileStream(Path.Combine(folder, Path.GetRandomFileName()), FileMode.CreateNew,
+            FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.DeleteOnClose | FileOptions.Asynchronous);
+        try
+        {
+            using (var source = new FileStream(Full(root, file.Path), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                await source.CopyToAsync(copy, token);
+            copy.Position = 0;
+            if (copy.Length != file.Size || Convert.ToHexString(await SHA256.HashDataAsync(copy, token)) != file.Hash)
+                throw new IOException("The file changed while preparing the download.");
+            copy.Position = 0;
+            return copy;
+        }
+        catch
+        {
+            copy.Dispose();
+            throw;
+        }
+    }
+
     /// <summary>Sends files as chunks (lower priority than level edits).</summary>
     public static async Task SendFilesAsync(CollabConnection connection, string root, string transfer, IEnumerable<ManifestEntry> files, CancellationToken token)
     {
         foreach (var file in files)
         {
-            string full = Full(root, file.Path);
-            using var stream = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var stream = transfer == "join" || transfer.StartsWith("update", StringComparison.Ordinal)
+                ? await OpenDownloadCopyAsync(root, file, token)
+                : new FileStream(Full(root, file.Path), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             long size = stream.Length;
             if (size == 0)
             {

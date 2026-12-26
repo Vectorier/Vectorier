@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using Avalonia.Threading;
 using Vectorier.Models.Scene;
@@ -20,11 +21,14 @@ public sealed class CollabLevelSync : IDisposable
 {
     private sealed record Known(string Xml, long Parent, int Index, SceneElement Instance);
 
+    // Only unconfirmed batches need their old positions. The session drops the key on acknowledgement.
+    private readonly ConditionalWeakTable<LevelOp, List<Known>> _previous = new();
     private readonly Action<List<LevelOp>> _send;
     private readonly int _userId;
     private readonly Dictionary<long, Known> _known = new();
     private readonly HashSet<SceneElement> _dirty = new();
     private readonly List<LevelOp> _remoteLog = new();
+    private int _remoteOffset;
     private readonly DispatcherTimer _timer;
     private bool _structureDirty;
     private bool _anyDirty;
@@ -34,6 +38,8 @@ public sealed class CollabLevelSync : IDisposable
     private DateTime _lastSettingsCheck = DateTime.MinValue;
     private Dictionary<long, SceneElement>? _index;
 
+    internal Func<bool>? WaitForHost { get; set; }
+
     /// <summary>Most edits from others kept for undo (older ones are dropped with the undo history).</summary>
     private const int MaxRemoteLog = 50000;
 
@@ -42,12 +48,19 @@ public sealed class CollabLevelSync : IDisposable
         Editor = editor;
         _userId = userId;
         _send = send;
+        // The editor can host again without reopening the level.
+        foreach (var element in editor.Document.AllElements())
+            ReserveId(element.SyncId);
         editor.ElementChanged += OnElementChanged;
         editor.StructureChanged += OnStructureChanged;
-        editor.RemoteEditCount = () => _remoteLog.Count;
+        editor.RemoteEditCount = () => _remoteOffset + _remoteLog.Count;
         editor.ReapplyRemoteEditsSince = ReapplySince;
         // 20 times a second: drags are seen live by the others.
-        _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Background, (_, _) => Flush());
+        _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Background, (_, _) =>
+        {
+            if (WaitForHost?.Invoke() != true)
+                Flush();
+        });
         _timer.Start();
     }
 
@@ -74,6 +87,12 @@ public sealed class CollabLevelSync : IDisposable
         }
     }
 
+    private void ReserveId(long id)
+    {
+        if ((id >> 40) == _userId + 1)
+            _counter = Math.Max(_counter, id & ((1L << 40) - 1));
+    }
+
     private long NewId() => ((long)(_userId + 1) << 40) | ++_counter;
 
     private static bool IsTile(SceneElement element) => element is ImageElement { SurfaceOwner: not 0 };
@@ -93,6 +112,7 @@ public sealed class CollabLevelSync : IDisposable
     {
         if (_applying)
             return;
+        _index = null;
         AssignIds();
         _structureDirty = true;
         _anyDirty = true;
@@ -133,11 +153,14 @@ public sealed class CollabLevelSync : IDisposable
     {
         var ops = new List<LevelOp>();
         var seen = new HashSet<long>();
+        bool onlyRemovals = true;
+        var previousPositions = new List<Known>();
         var writer = Editor.CollabWriter();
 
         void Walk(IList<SceneElement> list, long parent)
         {
-            int index = 0;
+            int index = 0, oldIndex = 0, previous = -1;
+            bool reordered = false;
             foreach (var element in list)
             {
                 if (IsTile(element))
@@ -149,11 +172,24 @@ public sealed class CollabLevelSync : IDisposable
                 _known.TryGetValue(id, out var known);
                 bool needXml = known == null || !ReferenceEquals(known.Instance, element) || _dirty.Contains(element);
                 string xml = needXml ? Serialize(writer, element) : known!.Xml;
-                if (known == null || known.Xml != xml || known.Parent != parent || known.Index != index)
+                // Inserting a copy already shifts the siblings behind it.
+                bool changed = known == null || known.Xml != xml || known.Parent != parent;
+                if (changed || known!.Index <= previous)
+                    onlyRemovals = false;
+                if (known != null && known.Parent == parent)
                 {
-                    ops.Add(new LevelOp("set", id, parent, index, xml));
+                    if (known.Index != oldIndex++)
+                        reordered = true;
+                    previous = known.Index;
                 }
-                _known[id] = new Known(xml, parent, index, element);
+                if (changed || reordered)
+                {
+                    if (_userId != 0 && known != null)
+                        previousPositions.Add(known);
+                    ops.Add(new LevelOp(known == null ? "insert" : "set", id, parent, index, xml));
+                }
+                if (needXml || known!.Parent != parent || known.Index != index)
+                    _known[id] = new Known(xml, parent, index, element);
                 if (element is ObjectElement obj)
                     Walk(obj.Children, id);
                 index++;
@@ -164,8 +200,16 @@ public sealed class CollabLevelSync : IDisposable
         if (_structureDirty || _known.Count == 0)
         {
             Walk(Editor.Document.Roots, 0);
+            // Undoing a duplicate only needs the remove, even in the middle of a long list.
+            if (onlyRemovals)
+            {
+                ops.Clear();
+                previousPositions.Clear();
+            }
             foreach (var removed in _known.Keys.Where(k => !seen.Contains(k)).ToList())
             {
+                if (_userId != 0)
+                    previousPositions.Add(_known[removed]);
                 _known.Remove(removed);
                 ops.Add(new LevelOp("remove", removed, 0, 0, null));
             }
@@ -195,6 +239,8 @@ public sealed class CollabLevelSync : IDisposable
                 ops.Add(new LevelOp("settings", 0, 0, 0, settings));
             }
         }
+        if (_userId != 0 && ops.Count > 0)
+            _previous.Add(ops[0], previousPositions);
         _index = null;
         return ops;
     }
@@ -312,7 +358,7 @@ public sealed class CollabLevelSync : IDisposable
     }
 
     /// <summary>Participant: replaces the level with the host's.</summary>
-    public void LoadSnapshot(List<LevelOp> ops)
+    public void LoadSnapshot(List<LevelOp> ops, IEnumerable<LevelOp>? pending = null)
     {
         _applying = true;
         try
@@ -322,16 +368,25 @@ public sealed class CollabLevelSync : IDisposable
                 Editor.ClearSelection();
                 Editor.Document.Roots.Clear();
                 _known.Clear();
+                _remoteLog.Clear();
+                _remoteOffset = 0;
                 _index = null;
                 foreach (var op in ops)
-                    ApplyOne(op, remember: false);
+                {
+                    ReserveId(op.Id);
+                    ApplyOne(op);
+                }
+                if (pending != null)
+                {
+                    ReplayPending(pending.ToList(), null);
+                }
             }
         }
         finally
         {
             _applying = false;
         }
-        Editor.RaiseStructureChanged();
+        AfterApply();
         Editor.ResetHistoryAfterCollabLoad();
         _dirty.Clear();
         _anyDirty = false;
@@ -341,7 +396,7 @@ public sealed class CollabLevelSync : IDisposable
     // ================= APPLYING OTHERS' EDITS ================= //
 
     /// <summary>Applies edits made by someone else (already in their final order).</summary>
-    public void ApplyRemote(IReadOnlyList<LevelOp> ops)
+    public void ApplyRemote(IReadOnlyList<LevelOp> ops, IEnumerable<LevelOp>? pending = null)
     {
         if (ops.Count == 0)
             return;
@@ -350,8 +405,19 @@ public sealed class CollabLevelSync : IDisposable
         {
             using (Editor.SuppressTracking())
             {
+                var local = pending?.ToList();
+                var copies = local == null ? null : UndoPending(local);
+                _remoteLog.AddRange(ops);
+                if (_remoteLog.Count > MaxRemoteLog)
+                {
+                    int dropped = _remoteLog.Count - MaxRemoteLog;
+                    _remoteOffset += dropped;
+                    _remoteLog.RemoveRange(0, dropped);
+                }
                 foreach (var op in ops)
-                    ApplyOne(op, remember: true);
+                    ApplyOne(op);
+                if (local != null)
+                    ReplayPending(local, copies);
             }
         }
         finally
@@ -361,29 +427,72 @@ public sealed class CollabLevelSync : IDisposable
         AfterApply();
     }
 
-    /// <summary>Re-applies own edits not yet confirmed by the host after others' edits (own edits win until then).</summary>
-    public void Reapply(IEnumerable<LevelOp> ops)
+    // The host counted siblings before our pending inserts, moves and deletes.
+    // Restore each batch in reverse, then replay it after the host's edits.
+    private Dictionary<long, SceneElement> UndoPending(List<LevelOp> pending)
     {
-        _applying = true;
-        try
+        var copies = new Dictionary<long, SceneElement>();
+        for (int i = pending.Count - 1; i >= 0; i--)
         {
-            using (Editor.SuppressTracking())
+            var op = pending[i];
+            if (op.Kind == "insert" && Find(op.Id) is { } copy)
             {
-                foreach (var op in ops)
-                    ApplyOne(op, remember: false);
+                copies[op.Id] = copy;
+                Detach(copy);
+                _known.Remove(op.Id);
             }
+            if (!_previous.TryGetValue(op, out var positions) || positions.Count == 0)
+                continue;
+
+            foreach (var old in positions)
+            {
+                long id = old.Instance.SyncId;
+                if (Find(id) is { } current)
+                    Detach(current);
+                _known[id] = old;
+            }
+            foreach (var old in positions.OrderBy(k => k.Index))
+            {
+                var parent = old.Parent == 0 ? null : _known.GetValueOrDefault(old.Parent)?.Instance as ObjectElement;
+                if (old.Parent != 0 && parent == null)
+                    continue;
+                Insert(old.Instance, parent, parent?.Children ?? Editor.Document.Roots, old.Index);
+            }
+            _index = null;
         }
-        finally
+        _index = null;
+        return copies;
+    }
+
+    private void ReplayPending(List<LevelOp> pending, Dictionary<long, SceneElement>? copies)
+    {
+        for (int i = 0; i < pending.Count;)
         {
-            _applying = false;
+            int end = i + 1;
+            while (end < pending.Count && !_previous.TryGetValue(pending[end], out _))
+                end++;
+            if (_previous.TryGetValue(pending[i], out var positions))
+            {
+                if (positions.Count > 0 || pending[i].Kind is "remove" or "set")
+                    RefreshPositions();
+                positions.Clear();
+                for (int j = i; j < end; j++)
+                {
+                    var op = pending[j];
+                    if (op.Kind is "remove" or "set" && _known.TryGetValue(op.Id, out var known))
+                        positions.Add(known);
+                }
+            }
+            while (i < end)
+                ApplyOne(pending[i++], copies: copies);
         }
-        AfterApply();
     }
 
     private void ReapplySince(int mark)
     {
-        if (mark < 0 || mark >= _remoteLog.Count)
+        if (mark < 0 || mark >= _remoteOffset + _remoteLog.Count)
             return;
+        mark = Math.Max(0, mark - _remoteOffset);
         _applying = true;
         try
         {
@@ -391,7 +500,7 @@ public sealed class CollabLevelSync : IDisposable
             // What is known to be shared stays as it was: the restored elements are compared with it on the next
             // pass, so the undo reaches the others (replaying an op must not count as "already sent").
             foreach (var op in _remoteLog.Skip(mark).ToList())
-                ApplyOne(op, remember: false, updateKnown: false);
+                ApplyOne(op, updateKnown: false);
         }
         finally
         {
@@ -402,10 +511,40 @@ public sealed class CollabLevelSync : IDisposable
         _anyDirty = true;
     }
 
+    private void RefreshPositions()
+    {
+        // Remember the new positions before the next local edit, or we send the shifts back.
+        void Refresh(IList<SceneElement> siblings, long parent)
+        {
+            int index = 0;
+            foreach (var element in siblings)
+            {
+                if (IsTile(element))
+                    continue;
+                long id = element.SyncId;
+                if (_known.TryGetValue(id, out var known) && (known.Index != index || known.Parent != parent))
+                    _known[id] = known with { Parent = parent, Index = index };
+                if (element is ObjectElement obj)
+                    Refresh(obj.Children, id);
+                index++;
+            }
+        }
+
+        Refresh(Editor.Document.Roots, 0);
+    }
+
     private void AfterApply()
     {
-        _index = null;
-        Editor.RaiseStructureChanged();
+        RefreshPositions();
+        _applying = true;
+        try
+        {
+            Editor.RaiseStructureChanged();
+        }
+        finally
+        {
+            _applying = false;
+        }
         Editor.SceneChangedByCollab();
     }
 
@@ -423,14 +562,8 @@ public sealed class CollabLevelSync : IDisposable
         return _index.TryGetValue(id, out var found) ? found : null;
     }
 
-    private void ApplyOne(LevelOp op, bool remember, bool updateKnown = true)
+    private void ApplyOne(LevelOp op, bool updateKnown = true, Dictionary<long, SceneElement>? copies = null)
     {
-        if (remember)
-        {
-            _remoteLog.Add(op);
-            if (_remoteLog.Count > MaxRemoteLog)
-                _remoteLog.RemoveRange(0, _remoteLog.Count - MaxRemoteLog);
-        }
         switch (op.Kind)
         {
             case "settings":
@@ -438,6 +571,8 @@ public sealed class CollabLevelSync : IDisposable
                 break;
             case "remove":
                 {
+                    if (updateKnown)
+                        _known.Remove(op.Id);
                     var element = Find(op.Id);
                     if (element == null)
                         return;
@@ -448,13 +583,17 @@ public sealed class CollabLevelSync : IDisposable
                             Detach(tile);
                     }
                     Detach(element);
-                    if (updateKnown)
-                        _known.Remove(op.Id);
-                    _index = null;
+                    if (element is ObjectElement)
+                        _index = null;
+                    else
+                        _index!.Remove(op.Id);
                     break;
                 }
+            case "insert":
             case "set":
                 {
+                    if (op.Id == 0)
+                        return;
                     var proto = Parse(op);
                     if (proto == null)
                         return;
@@ -477,13 +616,25 @@ public sealed class CollabLevelSync : IDisposable
                     var element = Find(op.Id);
                     if (element == null)
                     {
-                        element = proto;
+                        if (copies != null && copies.Remove(op.Id, out var copy))
+                        {
+                            element = copy;
+                            element.CopyPropertiesFrom(proto);
+                        }
+                        else
+                        {
+                            element = proto;
+                        }
                         element.SyncId = op.Id;
                         Insert(element, parent, siblings, op.Index);
-                        _index = null;
+                        _index![op.Id] = element;
                     }
                     else
                     {
+                        // Concurrent moves must never put an object inside itself.
+                        for (var ancestor = parent; ancestor != null; ancestor = ancestor.Parent)
+                            if (ReferenceEquals(ancestor, element))
+                                return;
                         bool expanded = element.IsExpanded;
                         element.CopyPropertiesFrom(proto);
                         element.IsExpanded = expanded;
@@ -529,7 +680,7 @@ public sealed class CollabLevelSync : IDisposable
     {
         // The real list index of the synced sibling now at that position (textures in between are skipped).
         int real = siblings.Count, count = 0;
-        for (int i = 0; i < siblings.Count; i++)
+        for (int i = 0; syncedIndex < siblings.Count && i < siblings.Count; i++)
         {
             if (IsTile(siblings[i]))
                 continue;

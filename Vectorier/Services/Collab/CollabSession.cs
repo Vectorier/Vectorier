@@ -2,13 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Threading;
@@ -114,6 +112,9 @@ public sealed partial class CollabSession : ObservableObject
         _projectRoot = projectRoot;
         _levelPath = levelPath;
         LevelSync = new CollabLevelSync(editor, MyId, OnLocalOps);
+        // On slow links, let the next timer tick combine more local edits.
+        if (IsParticipant)
+            LevelSync.WaitForHost = () => _pending.Count >= 4;
         editor.IsSelectionBlocked = IsBlockedByOthers;
         _presenceTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(150), DispatcherPriority.Background, (_, _) => SendPresence());
         _presenceTimer.Start();
@@ -186,30 +187,6 @@ public sealed partial class CollabSession : ObservableObject
             ParticipantSend(ops);
     }
 
-    private static byte[] Compress(List<LevelOp> ops)
-    {
-        using var output = new MemoryStream();
-        using (var gzip = new GZipStream(output, CompressionLevel.Fastest))
-            JsonSerializer.Serialize(gzip, ops, CollabJsonContext.Default.ListLevelOp);
-        return output.ToArray();
-    }
-
-    private static List<LevelOp> Decompress(byte[] bytes)
-    {
-        using var input = new GZipStream(new MemoryStream(bytes), CompressionMode.Decompress);
-        using var limited = new MemoryStream();
-        var buffer = new byte[81920];
-        int read;
-        while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
-        {
-            limited.Write(buffer, 0, read);
-            if (limited.Length > 512L * 1024 * 1024)
-                throw new InvalidDataException("Level data too large.");
-        }
-        limited.Position = 0;
-        return JsonSerializer.Deserialize(limited, CollabJsonContext.Default.ListLevelOp) ?? new List<LevelOp>();
-    }
-
     // ================= HOST ================= //
 
     private sealed class Peer
@@ -218,6 +195,8 @@ public sealed partial class CollabSession : ObservableObject
         public required CollabConnection Connection;
         public string Name = "?";
         public uint Color;
+        public Dictionary<string, ManifestEntry>? JoinFiles;
+        public long LastBatch;
         public PeerState State = PeerState.Hello;
         public CancellationTokenSource Transfers = new();
     }
@@ -261,7 +240,7 @@ public sealed partial class CollabSession : ObservableObject
         CollabProjectFiles.Recover(root);
         _project = editor.Project;
         _projectKey = CollabProjectLink.HostKey(root);
-        Manifest = await CollabProjectFiles.BuildManifestAsync(root);
+        Manifest = await CollabProjectFiles.BuildManifestAsync(root, levelPath);
         _certificate = CollabCertificate.Create();
         _secret = RandomNumberGenerator.GetBytes(CollabCode.SecretLength);
 
@@ -337,22 +316,38 @@ public sealed partial class CollabSession : ObservableObject
         }
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
-            if (!IsHost)
+            if (!IsHost || token.IsCancellationRequested)
             {
                 connection.Close(null);
                 return;
             }
             var peer = new Peer { Id = _nextPeerId++, Connection = connection };
             _peers[peer.Id] = peer;
-            connection.Received += (c, m, b) => Dispatcher.UIThread.Post(() => HostReceive(peer, m, b));
-            connection.Closed += (c, reason) => Dispatcher.UIThread.Post(() => HostPeerClosed(peer, reason));
             connection.Start();
+            _ = ReceivePeerAsync(peer);
         });
+    }
+
+    private async Task ReceivePeerAsync(Peer peer)
+    {
+        long start = Environment.TickCount64;
+        await foreach (var item in peer.Connection.Inbox.ReadAllAsync())
+        {
+            if (_peers.GetValueOrDefault(peer.Id) != peer)
+                return;
+            HostReceive(peer, item.Message, item.Bytes);
+            if (Environment.TickCount64 - start >= 12)
+            {
+                await Task.Delay(1);
+                start = Environment.TickCount64;
+            }
+        }
+        HostPeerClosed(peer);
     }
 
     private void HostReceive(Peer peer, CollabMsg message, byte[] bytes)
     {
-        if (!IsHost || !_peers.ContainsKey(peer.Id))
+        if (!IsHost || _ending || _peers.GetValueOrDefault(peer.Id) != peer)
             return;
         try
         {
@@ -362,15 +357,23 @@ public sealed partial class CollabSession : ObservableObject
                     OnHello(peer, hello);
                     break;
                 case (PeerState.Syncing or PeerState.Active, FileRequestMsg request):
-                    ServeFiles(peer, request.Paths, peer.State == PeerState.Syncing ? "join" : "update");
+                    string update = Guid.TryParseExact(request.Transfer, "N", out var id) ? $"update-{id:N}" : "update";
+                    ServeFiles(peer, request.Paths, peer.State == PeerState.Syncing ? "join" : update);
                     break;
                 case (PeerState.Syncing, SyncedMsg):
-                    ActivatePeer(peer);
+                    if (peer.JoinFiles!.Count != Manifest.Count || peer.JoinFiles.Any(pair => Manifest.GetValueOrDefault(pair.Key) != pair.Value))
+                        peer.Connection.Send(JoinManifest(peer));
+                    else
+                        ActivatePeer(peer);
+                    break;
+                case (PeerState.Active, ResyncMsg):
+                    SendSnapshot(peer);
                     break;
                 case (PeerState.Active, OpsMsg ops):
                     LevelSync?.Flush();
                     LevelSync?.ApplyRemote(ops.Ops);
-                    HostPublish(ops.Ops, peer.Id, ops.Batch, alreadyApplied: true);
+                    peer.LastBatch = ops.Batch;
+                    HostPublish(ops.Ops, peer.Id, ops.Batch);
                     break;
                 case (PeerState.Active, PresenceMsg presence):
                     var fixedPresence = presence with { User = peer.Id };
@@ -448,11 +451,11 @@ public sealed partial class CollabSession : ObservableObject
             while (_approvals.Count > 0)
             {
                 var peer = _approvals.Dequeue();
-                if (!IsHost || !peer.Connection.IsOpen)
+                if (!IsHost || _ending || !peer.Connection.IsOpen || _peers.GetValueOrDefault(peer.Id) != peer)
                     continue;
                 bool accept = await AppServices.Dialogs.ConfirmAsync(Loc.T("Join Request"),
                     Loc.F("{0} wants to join your Live Collaboration session.", peer.Name), Loc.T("Accept"), Loc.T("Decline"));
-                if (!IsHost || !peer.Connection.IsOpen)
+                if (!IsHost || _ending || !peer.Connection.IsOpen || _peers.GetValueOrDefault(peer.Id) != peer)
                     continue;
                 if (!accept)
                 {
@@ -462,8 +465,8 @@ public sealed partial class CollabSession : ObservableObject
                 peer.State = PeerState.Syncing;
                 peer.Color = RandomColor(peer.Id);
                 peer.Connection.Send(new AcceptedMsg(peer.Id, _project!.Name, _projectKey, Editor!.Document.LevelName, _levelPath));
-                // The whole project's list: the participant downloads only what it lacks or has differently.
-                peer.Connection.Send(new ManifestMsg(Manifest.Values.ToList()));
+                // Keep the advertised versions until the participant catches up.
+                peer.Connection.Send(JoinManifest(peer));
             }
         }
         finally
@@ -472,20 +475,37 @@ public sealed partial class CollabSession : ObservableObject
         }
     }
 
+    private ManifestMsg JoinManifest(Peer peer)
+    {
+        peer.JoinFiles = new Dictionary<string, ManifestEntry>(Manifest, StringComparer.Ordinal);
+        return new ManifestMsg(peer.JoinFiles.Values.ToList());
+    }
+
     private void ServeFiles(Peer peer, List<string> paths, string transfer)
     {
         var files = new List<ManifestEntry>();
-        long total = 0;
+        var listed = peer.JoinFiles ?? Manifest;
         foreach (var path in paths.Distinct())
         {
             // Only files of the shared project, as listed: nothing else on this computer can be asked for.
-            if (!Manifest.TryGetValue(path, out var entry) || !CollabProjectFiles.IsSafe(_projectRoot, path))
+            if (!CollabProjectFiles.IsSafe(_projectRoot, path) || string.Equals(path, _levelPath, StringComparison.OrdinalIgnoreCase))
             {
                 _ = peer.Connection.CloseWithAsync(new ClosedMsg("invalid"));
                 return;
             }
+            if (!listed.TryGetValue(path, out var entry))
+            {
+                // A delete can cross the request for the previous version.
+                if (transfer == "join")
+                    _ = peer.Connection.CloseWithAsync(new ClosedMsg("invalid"));
+                else
+                {
+                    peer.Connection.Send(new FilesChangedMsg([], [path]));
+                    peer.Connection.Send(new NoticeMsg(Loc.T("The project files changed during the download."), transfer));
+                }
+                return;
+            }
             files.Add(entry);
-            total += entry.Size;
         }
         var token = peer.Transfers.Token;
         string root = _projectRoot;
@@ -493,20 +513,75 @@ public sealed partial class CollabSession : ObservableObject
         {
             try
             {
-                await CollabProjectFiles.SendFilesAsync(peer.Connection, root, transfer, files, token);
+                if (transfer == "join")
+                    await SendJoinFilesAsync(peer, root, files, token);
+                else
+                    await CollabProjectFiles.SendFilesAsync(peer.Connection, root, transfer, files, token);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                if (transfer == "join")
+                    await peer.Connection.CloseWithAsync(new ClosedMsg("files"));
+                else
+                    peer.Connection.Send(new NoticeMsg(Loc.T("A project file could not be read."), transfer));
                 Dispatcher.UIThread.Post(() => Notice?.Invoke(Loc.F("Sending files to {0} failed: {1}", peer.Name, ex.Message)));
             }
         });
     }
 
+    private async Task SendJoinFilesAsync(Peer peer, string root, List<ManifestEntry> files, CancellationToken token)
+    {
+        foreach (var file in files)
+        {
+            try
+            {
+                await CollabProjectFiles.SendFilesAsync(peer.Connection, root, "join", [file], token);
+            }
+            catch (IOException) when (peer.Connection.IsOpen)
+            {
+                await Task.Delay(300, token);
+                string full = CollabProjectFiles.Full(root, file.Path);
+                var state = CollabProjectFiles.HashFile(full);
+                bool missing = !File.Exists(full);
+                var revised = await Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    if (token.IsCancellationRequested || _peers.GetValueOrDefault(peer.Id) != peer || peer.State != PeerState.Syncing)
+                        return null;
+                    // The watcher may already have picked up a newer save.
+                    if (Manifest.GetValueOrDefault(file.Path) == file)
+                    {
+                        if (state is { } current && current.Hash != file.Hash)
+                        {
+                            var entry = new ManifestEntry(file.Path, current.Size, current.Hash);
+                            Manifest[file.Path] = entry;
+                            BroadcastFilesChanged([entry], []);
+                        }
+                        else if (missing)
+                        {
+                            Manifest.Remove(file.Path);
+                            BroadcastFilesChanged([], [file.Path]);
+                        }
+                    }
+                    return JoinManifest(peer);
+                });
+                // Keep the revision behind any chunks already sent for this attempt.
+                if (revised != null)
+                    await peer.Connection.SendBulkAsync(revised, [], token);
+                return;
+            }
+        }
+    }
+
+    private void SendSnapshot(Peer peer)
+    {
+        var snapshot = LevelSync!.Snapshot();
+        peer.Connection.Send(new LevelMsg(_sequence, peer.LastBatch), CollabWire.Compress(snapshot));
+    }
+
     private void ActivatePeer(Peer peer)
     {
-        LevelSync?.Flush();
-        var snapshot = LevelSync?.Snapshot() ?? new List<LevelOp>();
-        peer.Connection.Send(new LevelMsg(_sequence), Compress(snapshot));
+        peer.JoinFiles = null;
+        SendSnapshot(peer);
         peer.State = PeerState.Active;
         Users.Add(new CollabUser(peer.Id, peer.Name, peer.Color, false));
         BroadcastUsers();
@@ -518,19 +593,32 @@ public sealed partial class CollabSession : ObservableObject
         Notice?.Invoke(Loc.F("{0} joined the session.", peer.Name));
     }
 
-    private void HostPublish(List<LevelOp> ops, int author, long batch, bool alreadyApplied = false)
+    private void HostPublish(List<LevelOp> ops, int author, long batch)
     {
         _sequence++;
         var message = new OpsMsg(ops, _sequence, author, batch);
-        BroadcastActive(message, except: -1);
+        // The author already has the edit. Only send back its place in the host's order.
+        if (author != 0)
+            SendTo(author, message with { Ops = [] });
+        BroadcastActive(message, except: author);
     }
 
     private void BroadcastActive(CollabMsg message, int except, byte[]? bytes = null)
     {
-        foreach (var peer in _peers.Values)
+        byte[]? frame = null;
+        foreach (var peer in _peers.Values.ToList())
         {
-            if (peer.State == PeerState.Active && peer.Id != except)
-                peer.Connection.Send(message, bytes);
+            if (peer.State != PeerState.Active || peer.Id == except)
+                continue;
+            try
+            {
+                frame ??= CollabWire.Pack(message, bytes ?? []);
+                peer.Connection.SendFrame(frame, message);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or System.Text.Json.JsonException or ArgumentException)
+            {
+                peer.Connection.Close(ex.Message);
+            }
         }
     }
 
@@ -552,9 +640,9 @@ public sealed partial class CollabSession : ObservableObject
         BroadcastActive(new UsersMsg(Users.ToList()), except: -1);
     }
 
-    private void HostPeerClosed(Peer peer, string? reason)
+    private void HostPeerClosed(Peer peer)
     {
-        if (!_peers.Remove(peer.Id))
+        if (_peers.GetValueOrDefault(peer.Id) != peer || !_peers.Remove(peer.Id))
             return;
         peer.Transfers.Cancel();
         _files?.PeerGone(peer.Id);
@@ -568,7 +656,6 @@ public sealed partial class CollabSession : ObservableObject
         if (Presence.Remove(peer.Id))
         {
             PresenceChanged?.Invoke();
-            BroadcastActive(new PresenceMsg(peer.Id, double.NaN, double.NaN, new List<long>(), new List<long>()), except: -1);
         }
     }
 
@@ -577,17 +664,20 @@ public sealed partial class CollabSession : ObservableObject
         if (!IsHost || !_peers.TryGetValue(userId, out var peer))
             return;
         await peer.Connection.CloseWithAsync(new ClosedMsg("kicked"));
-        HostPeerClosed(peer, "kicked");
+        HostPeerClosed(peer);
     }
 
     private async Task StopHostingAsync()
     {
-        var peers = _peers.Values.ToList();
-        await Task.WhenAll(peers.Select(p => p.Connection.CloseWithAsync(new ClosedMsg("stopped"))));
-        _peers.Clear();
+        // Stop accepting before taking the list, including handshakes still in flight.
         _hostCts?.Cancel();
         try { _listener?.Stop(); } catch { }
         _listener = null;
+        var peers = _peers.Values.ToList();
+        foreach (var peer in peers)
+            peer.Transfers.Cancel();
+        await Task.WhenAll(peers.Select(p => p.Connection.CloseWithAsync(new ClosedMsg("stopped"))));
+        _peers.Clear();
         _certificate?.Dispose();
         _certificate = null;
         _approvals.Clear();
@@ -599,10 +689,11 @@ public sealed partial class CollabSession : ObservableObject
     private readonly List<(long Batch, List<LevelOp> Ops)> _pending = new();
     private long _nextBatch;
     private bool _ending;
+    private bool _resyncing;
 
     private void ParticipantSend(List<LevelOp> ops)
     {
-        if (_connection == null)
+        if (_connection?.IsOpen != true)
             return;
         long batch = ++_nextBatch;
         _pending.Add((batch, ops));
@@ -618,21 +709,32 @@ public sealed partial class CollabSession : ObservableObject
         {
             switch (message)
             {
-                case OpsMsg ops when ops.Author == MyId:
-                    _pending.RemoveAll(p => p.Batch <= ops.Batch); // the host has it, in its place
+                case LevelMsg level when _resyncing:
+                    LevelSync!.Flush();
+                    _pending.RemoveAll(p => p.Batch <= level.ConfirmedBatch);
+                    LevelSync.LoadSnapshot(CollabWire.Decompress(bytes), _pending.SelectMany(p => p.Ops));
+                    _sequence = level.Sequence;
+                    _resyncing = false;
                     break;
                 case OpsMsg ops:
-                    LevelSync?.Flush();
-                    LevelSync?.ApplyRemote(ops.Ops);
-                    // Own edits the host has not confirmed yet stay on top until it does.
-                    if (_pending.Count > 0)
-                        LevelSync?.Reapply(_pending.SelectMany(p => p.Ops));
+                    if (_resyncing || ops.Sequence <= _sequence)
+                        break;
+                    if (ops.Sequence != _sequence + 1)
+                    {
+                        _resyncing = true;
+                        _connection?.Send(new ResyncMsg());
+                        break;
+                    }
+                    if (ops.Author == MyId)
+                        _pending.RemoveAll(p => p.Batch <= ops.Batch);
+                    else
+                    {
+                        LevelSync?.Flush();
+                        LevelSync?.ApplyRemote(ops.Ops, _pending.Count == 0 ? null : _pending.SelectMany(p => p.Ops));
+                    }
+                    _sequence = ops.Sequence;
                     break;
-                case PresenceMsg presence when double.IsNaN(presence.X):
-                    Presence.Remove(presence.User);
-                    PresenceChanged?.Invoke();
-                    break;
-                case PresenceMsg presence:
+                case PresenceMsg presence when UserById(presence.User) != null:
                     OnPresence(presence);
                     break;
                 case UsersMsg users:
@@ -652,6 +754,9 @@ public sealed partial class CollabSession : ObservableObject
                 case ChangeDecisionMsg decision:
                     _files?.OnDecision(decision);
                     break;
+                case NoticeMsg { FailedTransfer: { } transfer } failed:
+                    _files?.DownloadFailed(transfer, failed.Text);
+                    break;
                 case NoticeMsg notice:
                     Notice?.Invoke(notice.Text);
                     break;
@@ -663,6 +768,8 @@ public sealed partial class CollabSession : ObservableObject
         catch (Exception ex)
         {
             Notice?.Invoke(Loc.F("Live Collaboration: {0}", ex.Message));
+            if (message is OpsMsg or LevelMsg)
+                EndFromHost("invalid");
         }
     }
 
@@ -698,24 +805,29 @@ public sealed partial class CollabSession : ObservableObject
     /// <summary>Host: stops the session (everyone is disconnected). Participant: leaves it. The level and project stay.</summary>
     public async Task EndAsync()
     {
-        if (!IsActive)
+        if (!IsActive || _ending)
             return;
-        if (IsHost)
+        _ending = true;
+        try
         {
-            await StopHostingAsync();
+            LevelSync?.Flush();
+            if (IsHost)
+                await StopHostingAsync();
+            else if (_connection != null)
+            {
+                await _connection.CloseWithAsync(new LeaveMsg());
+                _connection = null;
+            }
+            DetachEditor();
+            Role = CollabRole.None;
+            Code = null;
+            Users.Clear();
+            _pending.Clear();
         }
-        else if (_connection != null)
+        finally
         {
-            _ending = true;
-            await _connection.CloseWithAsync(new LeaveMsg());
-            _connection = null;
             _ending = false;
         }
-        DetachEditor();
-        Role = CollabRole.None;
-        Code = null;
-        Users.Clear();
-        _pending.Clear();
     }
 
     /// <summary>The shared editor is closing (already confirmed): the session ends with it.</summary>
@@ -725,4 +837,3 @@ public sealed partial class CollabSession : ObservableObject
             _ = EndAsync();
     }
 }
-

@@ -14,14 +14,6 @@ public partial class InspectorView : UserControl
         InitializeComponent();
     }
 
-    internal void FocusName()
-    {
-        if (_vm?.NameEditable != true || !NameField.Focus())
-            return;
-        NameField.BringIntoView();
-        NameField.SelectAll();
-    }
-
     protected override void OnDataContextChanged(System.EventArgs e)
     {
         base.OnDataContextChanged(e);

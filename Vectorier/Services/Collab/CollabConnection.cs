@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Net.Security;
 using System.Net.Sockets;
@@ -22,10 +23,16 @@ public sealed class CollabConnection : IAsyncDisposable
 
     private readonly TcpClient _tcp;
     private readonly SslStream _ssl;
-    private readonly Channel<byte[]> _urgent = Channel.CreateUnbounded<byte[]>(new UnboundedChannelOptions { SingleReader = true });
-    private readonly Channel<byte[]> _bulk = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(64) { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
+    private const int MaxQueuedBytes = 64 * 1024 * 1024;
+    private readonly Channel<byte[]> _urgent = Channel.CreateBounded<byte[]>(2048);
+    private readonly Channel<byte[]> _bulk = Channel.CreateBounded<byte[]>(8);
+    private readonly Channel<(CollabMsg Message, byte[] Bytes)> _inbox = Channel.CreateBounded<(CollabMsg, byte[])>(8);
+    private readonly Dictionary<int, byte[]> _presence = new();
+    private readonly SemaphoreSlim _ready = new(0);
+    private int _queuedBytes;
     private readonly CancellationTokenSource _cts = new();
-    private DateTime _lastHeard = DateTime.UtcNow;
+    private long _lastHeard = Environment.TickCount64;
+    private bool _delivering;
     private int _closed;
 
     private CollabConnection(TcpClient tcp, SslStream ssl, string remote)
@@ -37,11 +44,7 @@ public sealed class CollabConnection : IAsyncDisposable
 
     public string Remote { get; }
 
-    /// <summary>Raised on a background thread for every message.</summary>
-    public event Action<CollabConnection, CollabMsg, byte[]>? Received;
-
-    /// <summary>Raised once when the link ends (closed by either side, lost, or broken data).</summary>
-    public event Action<CollabConnection, string?>? Closed;
+    internal ChannelReader<(CollabMsg Message, byte[] Bytes)> Inbox => _inbox.Reader;
 
     public bool IsOpen => Volatile.Read(ref _closed) == 0;
 
@@ -103,12 +106,41 @@ public sealed class CollabConnection : IAsyncDisposable
     {
         if (!IsOpen)
             return;
-        if (_urgent.Writer.TryWrite(CollabWire.Pack(message, bytes ?? Array.Empty<byte>())))
-            Interlocked.Increment(ref _queued);
+        try
+        {
+            SendFrame(CollabWire.Pack(message, bytes ?? Array.Empty<byte>()), message);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Text.Json.JsonException or ArgumentException)
+        {
+            Close(ex.Message);
+        }
     }
 
-    /// <summary>Urgent messages queued but not written yet (closing waits for them).</summary>
-    private int _queued;
+    internal void SendFrame(byte[] frame, CollabMsg message)
+    {
+        if (!IsOpen)
+            return;
+        if (message is PresenceMsg presence)
+        {
+            // Only the newest cursor and selection for each user matter.
+            lock (_presence)
+            {
+                bool added = !_presence.ContainsKey(presence.User);
+                _presence[presence.User] = frame;
+                if (added)
+                    _ready.Release();
+            }
+            return;
+        }
+
+        // Never skip an edit and carry on with a different level.
+        if (Interlocked.Add(ref _queuedBytes, frame.Length) > MaxQueuedBytes || !_urgent.Writer.TryWrite(frame))
+        {
+            Close("backlog");
+            return;
+        }
+        _ready.Release();
+    }
 
     /// <summary>Large data (file chunks): waits while the queue is full, so a big transfer cannot fill the memory.</summary>
     public async Task SendBulkAsync(CollabMsg message, byte[] bytes, CancellationToken token)
@@ -117,6 +149,7 @@ public sealed class CollabConnection : IAsyncDisposable
             throw new IOException("The connection is closed.");
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, _cts.Token);
         await _bulk.Writer.WriteAsync(CollabWire.Pack(message, bytes), linked.Token);
+        _ready.Release();
     }
 
     private async Task WriteLoopAsync()
@@ -126,24 +159,28 @@ public sealed class CollabConnection : IAsyncDisposable
         {
             while (!token.IsCancellationRequested)
             {
+                if (!await _ready.WaitAsync(PingEvery, token))
+                {
+                    await _ssl.WriteAsync(CollabWire.Pack(new PingMsg(), []), token);
+                    continue;
+                }
                 if (_urgent.Reader.TryRead(out var urgent))
                 {
                     await _ssl.WriteAsync(urgent, token);
-                    Interlocked.Decrement(ref _queued);
+                    Interlocked.Add(ref _queuedBytes, -urgent.Length);
                     continue;
                 }
-                if (_bulk.Reader.TryRead(out var bulk))
+                byte[]? cursor = null;
+                lock (_presence)
                 {
-                    await _ssl.WriteAsync(bulk, token);
-                    continue;
+                    using var entries = _presence.GetEnumerator();
+                    if (entries.MoveNext())
+                        _presence.Remove(entries.Current.Key, out cursor);
                 }
-                await _ssl.FlushAsync(token);
-                // Wait for either queue (or the ping interval).
-                var urgentWait = _urgent.Reader.WaitToReadAsync(token).AsTask();
-                var bulkWait = _bulk.Reader.WaitToReadAsync(token).AsTask();
-                var finished = await Task.WhenAny(urgentWait, bulkWait, Task.Delay(PingEvery, token));
-                if (finished != urgentWait && finished != bulkWait)
-                    _urgent.Writer.TryWrite(CollabWire.Pack(new PingMsg(), Array.Empty<byte>()));
+                if (cursor != null)
+                    await _ssl.WriteAsync(cursor, token);
+                else if (_bulk.Reader.TryRead(out var bulk))
+                    await _ssl.WriteAsync(bulk, token);
             }
         }
         catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException or SocketException)
@@ -165,13 +202,15 @@ public sealed class CollabConnection : IAsyncDisposable
         {
             while (!token.IsCancellationRequested)
             {
-                var frame = await CollabWire.ReadAsync(_ssl, token);
+                var frame = await CollabWire.ReadAsync(_ssl, token, Heard);
                 if (frame == null)
                     break;
-                _lastHeard = DateTime.UtcNow;
                 if (frame.Value.Message is PingMsg)
                     continue;
-                Received?.Invoke(this, frame.Value.Message, frame.Value.Bytes);
+                Volatile.Write(ref _delivering, true);
+                await _inbox.Writer.WriteAsync(frame.Value, token);
+                Heard();
+                Volatile.Write(ref _delivering, false);
             }
             Close("lost");
         }
@@ -186,6 +225,8 @@ public sealed class CollabConnection : IAsyncDisposable
         }
     }
 
+    private void Heard() => Volatile.Write(ref _lastHeard, Environment.TickCount64);
+
     private async Task WatchLoopAsync()
     {
         var token = _cts.Token;
@@ -194,7 +235,7 @@ public sealed class CollabConnection : IAsyncDisposable
             while (!token.IsCancellationRequested)
             {
                 await Task.Delay(TimeSpan.FromSeconds(2), token);
-                if (DateTime.UtcNow - _lastHeard > LostAfter)
+                if (!Volatile.Read(ref _delivering) && Environment.TickCount64 - Volatile.Read(ref _lastHeard) > LostAfter.TotalMilliseconds)
                 {
                     Close("lost");
                     return;
@@ -216,7 +257,7 @@ public sealed class CollabConnection : IAsyncDisposable
         // Through the queue (one writer at a time on a TLS stream), then a short wait for it to go out.
         Send(last);
         var until = DateTime.UtcNow.AddSeconds(2);
-        while (IsOpen && Volatile.Read(ref _queued) > 0 && DateTime.UtcNow < until)
+        while (IsOpen && Volatile.Read(ref _queuedBytes) > 0 && DateTime.UtcNow < until)
             await Task.Delay(20);
         await Task.Delay(150);
         Close(null);
@@ -231,7 +272,7 @@ public sealed class CollabConnection : IAsyncDisposable
         _bulk.Writer.TryComplete();
         try { _ssl.Dispose(); } catch { }
         try { _tcp.Dispose(); } catch { }
-        Closed?.Invoke(this, reason);
+        _inbox.Writer.TryComplete();
     }
 
     public ValueTask DisposeAsync()

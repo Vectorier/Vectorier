@@ -21,6 +21,7 @@ public sealed class CollabFileSync : IDisposable
     private readonly string _root;
     private readonly string _levelPath;
     private readonly bool _isHost;
+    private bool _disposed;
     private readonly FileSystemWatcher? _watcher;
     private readonly DispatcherTimer _debounce;
     private readonly HashSet<string> _queued = new(StringComparer.Ordinal);
@@ -67,6 +68,7 @@ public sealed class CollabFileSync : IDisposable
 
     public void Dispose()
     {
+        _disposed = true;
         _debounce.Stop();
         if (_watcher != null)
         {
@@ -99,6 +101,8 @@ public sealed class CollabFileSync : IDisposable
         bool isFolder = Directory.Exists(e.FullPath) || e.ChangeType == WatcherChangeTypes.Deleted && !Path.HasExtension(e.FullPath);
         Dispatcher.UIThread.Post(() =>
         {
+            if (_disposed)
+                return;
             if (isFolder)
                 _queuedFolders.Add(rel);
             _queued.Add(rel);
@@ -110,6 +114,8 @@ public sealed class CollabFileSync : IDisposable
     /// <summary>What changed on disk since it was last looked at (files are hashed: only real content changes count).</summary>
     private async Task ProcessAsync()
     {
+        if (_disposed)
+            return;
         var paths = _queued.ToList();
         var folders = _queuedFolders.ToList();
         _queued.Clear();
@@ -144,6 +150,8 @@ public sealed class CollabFileSync : IDisposable
             return (Path: p, State: File.Exists(full) ? CollabProjectFiles.HashFile(full) : null, Exists: File.Exists(full));
         }).ToList());
 
+        if (_disposed)
+            return;
         var changed = new List<ManifestEntry>();
         var removed = new List<string>();
         foreach (var (path, state, exists) in states)
@@ -270,17 +278,19 @@ public sealed class CollabFileSync : IDisposable
 
     // ================= PARTICIPANT: HOST CHANGES ================= //
 
-    private sealed record Download(CollabStager Stager, List<string> Removed);
+    private sealed record Download(string Transfer, CollabStager Stager, List<ManifestEntry> Files, List<string> Removed);
 
     private Download? _download;
-    private readonly Queue<(List<ManifestEntry> Changed, List<string> Removed)> _downloads = new();
+    private readonly HashSet<string> _laterDownloads = new(StringComparer.Ordinal);
+    private int _retries;
+    private bool _waitingToRetry;
 
     public void OnHostFilesChanged(FilesChangedMsg message)
     {
         var changed = new List<ManifestEntry>();
         foreach (var entry in message.Changed)
         {
-            if (!CollabProjectFiles.IsSafe(_root, entry.Path))
+            if (!CollabProjectFiles.IsSafe(_root, entry.Path) || string.Equals(entry.Path, _levelPath, StringComparison.OrdinalIgnoreCase))
                 continue;
             _hostFiles[entry.Path] = entry;
             changed.Add(entry);
@@ -288,10 +298,17 @@ public sealed class CollabFileSync : IDisposable
         var removed = new List<string>();
         foreach (var path in message.Removed)
         {
-            if (!CollabProjectFiles.IsSafe(_root, path))
+            if (!CollabProjectFiles.IsSafe(_root, path) || string.Equals(path, _levelPath, StringComparison.OrdinalIgnoreCase))
                 continue;
             _hostFiles.Remove(path);
             removed.Add(path);
+        }
+        if (_download != null)
+        {
+            // A newer revision can also undo a change still in flight.
+            _laterDownloads.UnionWith(changed.Select(e => e.Path));
+            _laterDownloads.UnionWith(removed);
+            return;
         }
         // Only what differs here is fetched.
         var need = changed.Where(e => CollabProjectFiles.HashFile(CollabProjectFiles.Full(_root, e.Path)) is not { } mine || mine.Hash != e.Hash).ToList();
@@ -305,21 +322,23 @@ public sealed class CollabFileSync : IDisposable
             return;
         if (_download != null)
         {
-            _downloads.Enqueue((files, removed));
+            _laterDownloads.UnionWith(files.Select(e => e.Path));
+            _laterDownloads.UnionWith(removed);
             return;
         }
         var stager = new CollabStager(_root, "update", files);
-        _download = new Download(stager, removed);
+        string id = Guid.NewGuid().ToString("N");
+        _download = new Download("update-" + id, stager, files, removed);
         var missing = stager.Missing.Select(e => e.Path).ToList();
         if (missing.Count > 0)
-            _session.SendToHost(new FileRequestMsg(missing));
+            _session.SendToHost(new FileRequestMsg(missing, id));
         else
             _ = FinishDownloadAsync();
     }
 
     public void OnChunk(FileChunkMsg chunk, byte[] bytes)
     {
-        if (_download == null || chunk.Transfer != "update")
+        if (_waitingToRetry || _download == null || _download.Stager.IsComplete || (chunk.Transfer != _download.Transfer && chunk.Transfer != "update"))
             return;
         try
         {
@@ -327,29 +346,62 @@ public sealed class CollabFileSync : IDisposable
         }
         catch (Exception ex)
         {
-            Notice(Loc.F("A project file could not be updated: {0}", ex.Message));
-            _download.Stager.Clean();
-            _download = null;
-            NextDownload();
+            DownloadFailed(_download.Transfer, ex.Message);
             return;
         }
         if (_download.Stager.IsComplete)
             _ = FinishDownloadAsync();
     }
 
+    public void DownloadFailed(string transfer, string reason)
+    {
+        if (_waitingToRetry || _download is not { } download || download.Transfer != transfer || download.Stager.IsComplete)
+            return;
+        download.Stager.Dispose();
+        if (++_retries <= 3)
+        {
+            _ = RetryDownloadAsync(download);
+            return;
+        }
+        Notice(Loc.F("A project file could not be updated: {0}", reason));
+        _download = null;
+        _retries = 0;
+        NextDownload();
+    }
+
+    private async Task RetryDownloadAsync(Download download)
+    {
+        // Let the host's file watcher catch up with the save.
+        _waitingToRetry = true;
+        await Task.Delay(1500);
+        _waitingToRetry = false;
+        if (_disposed || _download != download)
+            return;
+        _laterDownloads.UnionWith(download.Files.Select(e => e.Path));
+        _laterDownloads.UnionWith(download.Removed);
+        _download = null;
+        NextDownload();
+    }
+
     private async Task FinishDownloadAsync()
     {
         var download = _download!;
+        _retries = 0;
         var files = download.Stager.Completed.ToDictionary(k => k.Key, v => v.Value);
+        foreach (var entry in download.Files)
+            if (_hostFiles.GetValueOrDefault(entry.Path) != entry)
+                files.Remove(entry.Path);
+        download.Removed.RemoveAll(_hostFiles.ContainsKey);
         foreach (var path in files.Keys)
             _expected[path] = _hostFiles.TryGetValue(path, out var e) ? e.Hash : null;
         foreach (var path in download.Removed)
             _expected[path] = null;
         try
         {
-            CollabProjectFiles.Install(_root, files, download.Removed);
+            if (files.Count > 0 || download.Removed.Count > 0)
+                CollabProjectFiles.Install(_root, files, download.Removed);
             download.Stager.Clean();
-            if (_session.Editor is { } editor)
+            if ((files.Count > 0 || download.Removed.Count > 0) && _session.Editor is { } editor)
                 await editor.RefreshAfterFileSyncAsync(files.Keys.Concat(download.Removed).ToList());
         }
         catch (Exception ex)
@@ -364,11 +416,11 @@ public sealed class CollabFileSync : IDisposable
 
     private void NextDownload()
     {
-        if (_downloads.Count > 0)
-        {
-            var (files, removed) = _downloads.Dequeue();
-            StartDownload(files, removed);
-        }
+        if (_disposed || _laterDownloads.Count == 0)
+            return;
+        var paths = _laterDownloads.ToList();
+        _laterDownloads.Clear();
+        Revert(paths);
     }
 
     // ================= HOST: REQUESTS FROM PARTICIPANTS ================= //
@@ -383,7 +435,7 @@ public sealed class CollabFileSync : IDisposable
     {
         // Checked here, whatever the participant's own Vectorier did: paths, the shared level, the size limit.
         string? problem = null;
-        if (request.Changed.Count + request.Removed.Count is 0 or > 5000 || _incoming.ContainsKey(request.Id) || request.Id.Length > 64)
+        if (request.Changed.Count + request.Removed.Count is 0 or > 5000 || !Guid.TryParseExact(request.Id, "N", out _) || _incoming.ContainsKey(request.Id))
             problem = Loc.T("Invalid request.");
         else if (request.Changed.Any(e => !CollabProjectFiles.IsSafe(_root, e.Path) || e.Size < 0 || string.Equals(e.Path, _levelPath, StringComparison.OrdinalIgnoreCase))
                  || request.Removed.Any(p => !CollabProjectFiles.IsSafe(_root, p) || string.Equals(p, _levelPath, StringComparison.OrdinalIgnoreCase)))
@@ -451,6 +503,8 @@ public sealed class CollabFileSync : IDisposable
                 string text = Loc.F("{0} wants to change the shared project ({1} in total):", incoming.Name, CollabProjectFiles.FormatSize(request.Changed.Sum(e => e.Size)))
                     + "\n\n" + string.Join("\n", lines);
                 bool approve = await AppServices.Dialogs.ConfirmAsync(Loc.T("Project Change Request"), text, Loc.T("Approve"), Loc.T("Decline"));
+                if (_disposed || _incoming.GetValueOrDefault(request.Id) != incoming)
+                    continue;
                 _incoming.Remove(request.Id);
                 if (!approve)
                 {

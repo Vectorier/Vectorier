@@ -377,17 +377,10 @@ public partial class EditorView : UserControl
             return;
         }
 
-        if (e.Key == Key.F2 && mods == KeyModifiers.None && !Scene.IsTransforming && !Scene.IsModal &&
-            _vm.ActiveElement is { NameEditable: true } rename && !inText)
+        if (e.Key == Key.F2 && mods == KeyModifiers.None && !inText && !Scene.IsTransforming && !Scene.IsModal &&
+            _vm.ActiveElement is { NameEditable: true })
         {
-            if (_vm.Selection.Count > 1)
-                _vm.Select(rename);
-            _vm.IsInspectorTab = true;
-            Dispatcher.UIThread.Post(() =>
-            {
-                if (ReferenceEquals(_vm?.ActiveElement, rename))
-                    InspectorPanel.FocusName();
-            }, DispatcherPriority.Loaded);
+            _vm.Inspector.RenameActiveCommand.Execute(null);
             e.Handled = true;
             return;
         }
