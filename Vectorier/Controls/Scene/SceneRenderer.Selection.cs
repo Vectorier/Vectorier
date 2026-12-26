@@ -101,12 +101,22 @@ public partial class SceneRenderer
             case BuildingMarkerElement:
                 output.Add(new[] { Screen(pivot) });
                 return;
-            // Models snap by their own pivot (the point their position refers to); V also offers the bounds.
-            case ModelElement:
-                output.Add(new[] { Screen(pivot) });
-                if (platformsOnly)
+            case ModelElement model:
+                {
+                    var entry = GetModel(model.ClassName);
+                    if (!entry.Loaded)
+                        return;
+                    // The silhouette is already drawn relative to NPivot.
+                    if (entry.HasPivot)
+                        output.Add(new[] { Screen(pivot) });
+                    else
+                    {
+                        if (entry.Geometry != null)
+                            model.SilhouetteBounds = entry.Bounds;
+                        output.Add(ScreenCorners(viewport, model));
+                    }
                     return;
-                break;
+                }
             // C on a Building instance: its In and Out are the points that snap.
             case ObjectElement { Reference: { } def } when platformsOnly && (def.In != null || def.Out != null):
                 foreach (var p in new[] { def.In, def.Out })

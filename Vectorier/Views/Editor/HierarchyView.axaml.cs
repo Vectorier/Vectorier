@@ -29,12 +29,7 @@ public partial class HierarchyView : UserControl, IInternalDropTarget
         InitializeComponent();
         // Focusable so a click on a row takes the keyboard focus (shortcuts then reach the Editor's handler).
         RowList.Focusable = true;
-        // The ListBox only virtualizes; selection is drawn by the rows themselves.
-        RowList.SelectionChanged += (_, _) =>
-        {
-            if (RowList.SelectedIndex >= 0)
-                RowList.SelectedIndex = -1;
-        };
+        VirtualRows.Attach(RowList);
         RowList.AddHandler(PointerPressedEvent, OnRowPressed, RoutingStrategies.Tunnel);
         RowList.AddHandler(PointerReleasedEvent, OnRowReleased, RoutingStrategies.Bubble, handledEventsToo: true);
         RowList.DoubleTapped += OnRowDoubleTapped;

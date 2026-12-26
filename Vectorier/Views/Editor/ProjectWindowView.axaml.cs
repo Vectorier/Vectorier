@@ -55,12 +55,7 @@ public partial class ProjectWindowView : UserControl, IInternalDropTarget
         _ = new InternalDrag(FolderList, () => _pressedFolder != null && _vm?.CanReorder(_pressedFolder) == true ? _pressedFolder : null);
 
         ContentArea.SizeChanged += (_, _) => ScheduleRows();
-        // The ListBox only virtualizes rows; tiles draw their own selection.
-        TileRows.SelectionChanged += (_, _) =>
-        {
-            if (TileRows.SelectedIndex >= 0)
-                TileRows.SelectedIndex = -1;
-        };
+        VirtualRows.Attach(TileRows);
         DragDrop.AddDragOverHandler(DropArea, (_, e) =>
             e.DragEffects = _vm?.AcceptsFileDrop == true && e.DataTransfer.Contains(DataFormat.File) ? DragDropEffects.Copy : DragDropEffects.None);
         DragDrop.AddDropHandler(DropArea, async (_, e) =>

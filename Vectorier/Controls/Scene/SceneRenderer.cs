@@ -55,7 +55,7 @@ public sealed partial class SceneRenderer
     private readonly List<RenderItem> _candidates = new();
     private Matrix[] _matrices = Array.Empty<Matrix>();
     private readonly Dictionary<(string Text, double Size, Color Color, double Width, bool Bold), LabelText> _texts = new();
-    private readonly Dictionary<string, (Geometry? Geometry, Rect Bounds, bool Loaded)> _models = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (Geometry? Geometry, Rect Bounds, bool Loaded, bool HasPivot)> _models = new(StringComparer.OrdinalIgnoreCase);
     private bool _needsRebuild = true;
     private int _stamp;
 

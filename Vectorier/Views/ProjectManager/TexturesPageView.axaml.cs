@@ -24,10 +24,7 @@ public partial class TexturesPageView : UserControl
     public TexturesPageView()
     {
         InitializeComponent();
-        Rows.SelectionChanged += (_, _) =>
-        {
-            if (Rows.SelectedIndex >= 0) Rows.SelectedIndex = -1; // rows are not selectable; tiles are
-        };
+        VirtualRows.Attach(Rows);
         Rows.AddHandler(PointerPressedEvent, OnPressed, RoutingStrategies.Tunnel);
         GridArea.SizeChanged += (_, _) =>
         {

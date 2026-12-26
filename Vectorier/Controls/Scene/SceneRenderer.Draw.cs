@@ -152,7 +152,21 @@ public partial class SceneRenderer
 
         var (a, b, c, d) = image.GetBasis();
         var local = new Matrix(a, b, c, d, o.X + image.X, o.Y + image.Y);
-        return DrawTexture(context, entry, size.Width, local * m, item.SpriteColor, seconds);
+        var transform = local * m;
+        if (entry.IsAnimated)
+            return DrawTexture(context, entry, size.Width, transform, item.SpriteColor, seconds);
+
+        // Keep right angles exact. Even a tiny skew can leave a seam at half a pixel.
+        if (Math.Abs(transform.M12) < 1e-8 && Math.Abs(transform.M21) < 1e-8)
+            transform = new Matrix(transform.M11, 0, 0, transform.M22, transform.M31, transform.M32);
+        else if (Math.Abs(transform.M11) < 1e-8 && Math.Abs(transform.M22) < 1e-8)
+            transform = new Matrix(0, transform.M12, transform.M21, 0, transform.M31, transform.M32);
+        else
+            return DrawTexture(context, entry, size.Width, transform, item.SpriteColor, seconds);
+
+        // Smoothing both sides of a shared edge lets the background show through.
+        using var edges = context.PushRenderOptions(new RenderOptions { EdgeMode = EdgeMode.Aliased });
+        return DrawTexture(context, entry, size.Width, transform, item.SpriteColor, seconds);
     }
 
     /// <summary>
@@ -300,32 +314,36 @@ public partial class SceneRenderer
             context.DrawGeometry(ModelBrush, null, entry.Geometry);
     }
 
-    private (Geometry? Geometry, Rect Bounds, bool Loaded) GetModel(string name)
+    private (Geometry? Geometry, Rect Bounds, bool Loaded, bool HasPivot) GetModel(string name)
     {
         if (string.IsNullOrEmpty(name))
-            return (null, default, true);
+            return (null, default, true, false);
         if (_models.TryGetValue(name, out var entry))
             return entry;
-        _models[name] = (null, default, false);
+        _models[name] = (null, default, false, false);
         LoadModel(name);
-        return (null, default, false);
+        return _models[name];
     }
 
     private async void LoadModel(string name)
     {
         Geometry? geometry = null;
         Rect bounds = default;
+        bool hasPivot = false;
         try
         {
             var data = await _editor.Context.Models.GetAsync(name);
-            if (data != null && data.IsSelfContained)
+            if (data?.View is { } view)
+            {
+                hasPivot = view.Node("NPivot") != null;
                 geometry = data.BuildSilhouette(out bounds);
+            }
         }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"[Scene] model {name}: {ex.Message}");
         }
-        _models[name] = (geometry, bounds, true);
+        _models[name] = (geometry, bounds, true, hasPivot);
         foreach (var item in _items)
         {
             if (item.Element is ModelElement model && string.Equals(model.ClassName, name, StringComparison.OrdinalIgnoreCase))

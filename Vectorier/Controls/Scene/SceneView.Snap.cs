@@ -87,7 +87,7 @@ public sealed partial class SceneView
         }
     }
 
-    private bool CanScaleSnap => _snapAHeld && _editor != null && _editor.GetTopmostSelection().Count == 1;
+    private bool CanScaleSnap => _snapAHeld && _editor?.GetTopmostSelection() is [not ModelElement];
 
     /// <summary>Corners the selection can be grabbed by: every visible part, or only the element's outer box when scaling.</summary>
     private List<Point[]> SourceShapes()
