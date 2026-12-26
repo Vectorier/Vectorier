@@ -123,19 +123,36 @@ public class ImageRendering : IDrawable
             return;
         }
 
-        Vectorier.Gameplay.Rl.Rectangle destination = new Vectorier.Gameplay.Rl.Rectangle(
-            WorldPosition.X,
-            WorldPosition.Y,
-            Width.GetValueOrDefault(Texture.Width) * WorldScale.X,
-            Height.GetValueOrDefault(Texture.Height) * WorldScale.Y
-        );
+        var start = renderRect.Origin;
+        DrawAligned(Texture, SourceRectangle, start, start + renderRect.Size, false, Color);
+    }
 
-        Vector2 localPivot = new Vector2(
-            Pivot.X * destination.Width,
-            Pivot.Y * destination.Height
-        );
+    static void DrawAligned(Texture2D texture, Rl.Rectangle source, Vector2 start, Vector2 end, bool swapAxes, Color tint)
+    {
+        if (Raylib.Context is not { } context || texture.Image is not { } image || tint.A == 0)
+            return;
 
-        Raylib.DrawTexturePro(Texture, SourceRectangle, destination, localPivot, 0, Color);
+        if (swapAxes)
+        {
+            start = new Vector2(start.Y, start.X);
+            end = new Vector2(end.Y, end.X);
+        }
+
+        if (source.Width < 0) (start.X, end.X) = (end.X, start.X);
+        if (source.Height < 0) (start.Y, end.Y) = (end.Y, start.Y);
+        var src = new Avalonia.Rect(Math.Min(source.X, source.X + source.Width), Math.Min(source.Y, source.Y + source.Height),
+            Math.Abs(source.Width), Math.Abs(source.Height));
+        if (src.Width == 0 || src.Height == 0 || start.X == end.X || start.Y == end.Y)
+            return;
+
+        // Keep shared edges in world coordinates so both tiles round to the same pixel.
+        int x = end.X < start.X ? -1 : 1;
+        int y = end.Y < start.Y ? -1 : 1;
+        var dest = new Avalonia.Rect(start.X * x, start.Y * y, Math.Abs(end.X - start.X), Math.Abs(end.Y - start.Y));
+        var axes = swapAxes ? new Avalonia.Matrix(0, x, y, 0, 0, 0) : Avalonia.Matrix.CreateScale(x, y);
+        using var edges = context.PushRenderOptions(new Avalonia.Media.RenderOptions { EdgeMode = Avalonia.Media.EdgeMode.Aliased });
+        using var transform = context.PushTransform(axes);
+        Raylib.DrawImage(image, src, dest, tint);
     }
 
     public Rectangle GetRenderRectangle()
@@ -176,27 +193,21 @@ public class ImageRendering : IDrawable
     static void DrawTextureAffine(Texture2D texture,
         Vector2 worldPosition,
         Vector2 worldScale,
-Matrix matrix,
-Color tint,
-Vector2 pivot)
+        Matrix matrix,
+        Color tint,
+        Vector2 pivot)
     {
-        float w = texture.Width;
-        float h = texture.Height;
+        // Quarter turns can leave a little float noise on the otherwise straight edges.
+        const float epsilon = 1e-6f;
+        bool straight = MathF.Abs(matrix.B) <= MathF.Abs(matrix.A) * epsilon && MathF.Abs(matrix.C) <= MathF.Abs(matrix.D) * epsilon;
+        bool swapped = MathF.Abs(matrix.A) <= MathF.Abs(matrix.B) * epsilon && MathF.Abs(matrix.D) <= MathF.Abs(matrix.C) * epsilon;
+        if (straight) matrix.B = matrix.C = 0;
+        else if (swapped) matrix.A = matrix.D = 0;
 
-        matrix.A = matrix.A / w;
-        matrix.B = matrix.B / w;
-        matrix.C = matrix.C / h;
-        matrix.D = matrix.D / h;
-
-        Vector2 localPivot = new Vector2(
-            pivot.X * w,
-            pivot.Y * h
-        );
-
-        Vector2 p0 = matrix.TransformPoint(-localPivot.X, -localPivot.Y);
-        Vector2 p1 = matrix.TransformPoint(w - localPivot.X, -localPivot.Y);
-        Vector2 p2 = matrix.TransformPoint(w - localPivot.X, h - localPivot.Y);
-        Vector2 p3 = matrix.TransformPoint(-localPivot.X, h - localPivot.Y);
+        Vector2 p0 = matrix.TransformPoint(-pivot.X, -pivot.Y);
+        Vector2 p1 = matrix.TransformPoint(1 - pivot.X, -pivot.Y);
+        Vector2 p2 = matrix.TransformPoint(1 - pivot.X, 1 - pivot.Y);
+        Vector2 p3 = matrix.TransformPoint(-pivot.X, 1 - pivot.Y);
 
         p0 *= worldScale;
         p1 *= worldScale;
@@ -214,6 +225,12 @@ Vector2 pivot)
             return;
         }
 
+
+        if (straight || swapped)
+        {
+            DrawAligned(texture, new Rl.Rectangle(0, 0, texture.Width, texture.Height), p0, p2, swapped, tint);
+            return;
+        }
 
         Rlgl.SetTexture(texture.Id);
         Rlgl.Begin(DrawMode.Quads);

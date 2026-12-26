@@ -557,7 +557,7 @@ public class VectorGame
         // smooth edges and the best image filtering (scaled-down textures stay sharp without shimmering).
         using (Raylib.PushRenderOptions(new Avalonia.Media.RenderOptions
         {
-            EdgeMode = AntiAlias == 0 ? Avalonia.Media.EdgeMode.Aliased : Avalonia.Media.EdgeMode.Antialias,
+            EdgeMode = AntiAlias == 0 ? Avalonia.Media.EdgeMode.Aliased : Avalonia.Media.EdgeMode.Unspecified,
             BitmapInterpolationMode = AntiAlias switch
             {
                 0 => Avalonia.Media.Imaging.BitmapInterpolationMode.LowQuality, // the game without supersampling: bilinear only

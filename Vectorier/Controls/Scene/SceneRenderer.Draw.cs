@@ -156,40 +156,47 @@ public partial class SceneRenderer
         if (entry.IsAnimated)
             return DrawTexture(context, entry, size.Width, transform, item.SpriteColor, seconds);
 
-        // Keep right angles exact. Even a tiny skew can leave a seam at half a pixel.
-        if (Math.Abs(transform.M12) < 1e-8 && Math.Abs(transform.M21) < 1e-8)
-            transform = new Matrix(transform.M11, 0, 0, transform.M22, transform.M31, transform.M32);
-        else if (Math.Abs(transform.M11) < 1e-8 && Math.Abs(transform.M22) < 1e-8)
-            transform = new Matrix(0, transform.M12, transform.M21, 0, transform.M31, transform.M32);
-        else
+        // Give adjoining tiles the same screen coordinates, even at half a pixel.
+        bool straight = Math.Abs(transform.M12) < 1e-8 && Math.Abs(transform.M21) < 1e-8;
+        bool swapped = Math.Abs(transform.M11) < 1e-8 && Math.Abs(transform.M22) < 1e-8;
+        if (!straight && !swapped)
             return DrawTexture(context, entry, size.Width, transform, item.SpriteColor, seconds);
+
+        double width = swapped ? transform.M12 : transform.M11;
+        double height = swapped ? transform.M21 : transform.M22;
+        int x = width < 0 ? -1 : 1;
+        int y = height < 0 ? -1 : 1;
+        var dest = new Rect((swapped ? transform.M32 : transform.M31) * x,
+            (swapped ? transform.M31 : transform.M32) * y, Math.Abs(width), Math.Abs(height));
+        var axes = swapped ? new Matrix(0, x, y, 0, 0, 0) : Matrix.CreateScale(x, y);
 
         // Smoothing both sides of a shared edge lets the background show through.
         using var edges = context.PushRenderOptions(new RenderOptions { EdgeMode = EdgeMode.Aliased });
-        return DrawTexture(context, entry, size.Width, transform, item.SpriteColor, seconds);
+        return DrawTexture(context, entry, size.Width, axes, item.SpriteColor, seconds, dest);
     }
 
     /// <summary>
-    /// Draws a texture on the unit square at the resolution the zoom needs: when it covers well under half of its
+    /// Draws a texture at the resolution the zoom needs: when it covers well under half of its
     /// pixels on screen, a downscaled copy (a power of two wide) is drawn instead of the full texture, which then
     /// does not even have to be loaded. Sprite sheets always use the full sheet (their frames are in pixels).
     /// Returns true when the texture animates.
     /// </summary>
-    private bool DrawTexture(DrawingContext context, Services.Assets.TextureEntry entry, int pixelWidth, Matrix unitToScreen, Color color, double seconds)
+    private bool DrawTexture(DrawingContext context, Services.Assets.TextureEntry entry, int pixelWidth, Matrix unitToScreen, Color color, double seconds, Rect? destination = null)
     {
         var textures = _editor.Context.Textures;
+        var dest = destination ?? new Rect(0, 0, 1, 1);
         if (!entry.IsAnimated)
         {
-            double screenWidth = Math.Sqrt(unitToScreen.M11 * unitToScreen.M11 + unitToScreen.M12 * unitToScreen.M12) * RenderScaling;
+            double screenWidth = dest.Width * Math.Sqrt(unitToScreen.M11 * unitToScreen.M11 + unitToScreen.M12 * unitToScreen.M12) * RenderScaling;
             int level = Services.Assets.TextureLibrary.ThumbnailWidth(screenWidth);
             if (level * 2 <= pixelWidth)
             {
                 var loaded = textures.TryGetLoaded(entry.Name);
                 var mip = textures.TryGetThumbnail(entry, level, nearest: true);
                 if (mip != null)
-                    DrawBitmap(context, mip, unitToScreen, color);
+                    DrawBitmap(context, mip, unitToScreen, color, dest);
                 else if (loaded != null)
-                    DrawAsset(context, loaded, unitToScreen, color, seconds); // full texture meanwhile
+                    DrawBitmap(context, loaded.Bitmap, unitToScreen, color, dest); // full texture meanwhile
                 return false;
             }
         }
@@ -198,15 +205,18 @@ public partial class SceneRenderer
         {
             // Zooming in on a downscaled texture: keep showing it until the full one is decoded.
             if (!entry.IsAnimated && textures.TryGetThumbnail(entry, Services.Assets.TextureLibrary.MaxThumbnailWidth, nearest: true) is { } any)
-                DrawBitmap(context, any, unitToScreen, color);
+                DrawBitmap(context, any, unitToScreen, color, dest);
             return false;
         }
-        DrawAsset(context, asset, unitToScreen, color, seconds);
+        if (entry.IsAnimated)
+            DrawAsset(context, asset, unitToScreen, color, seconds);
+        else
+            DrawBitmap(context, asset.Bitmap, unitToScreen, color, dest);
         return asset.IsAnimated;
     }
 
-    /// <summary>A whole bitmap mapped onto the unit square (downscaled textures), tinted like <see cref="DrawAsset"/>.</summary>
-    private static void DrawBitmap(DrawingContext context, Bitmap bitmap, Matrix unitToScreen, Color color)
+    /// <summary>A whole bitmap (full size or downscaled), tinted like <see cref="DrawAsset"/>.</summary>
+    private static void DrawBitmap(DrawingContext context, Bitmap bitmap, Matrix unitToScreen, Color color, Rect dest)
     {
         if (color.A == 0)
             return;
@@ -217,11 +227,11 @@ public partial class SceneRenderer
             if (color.A < 255)
             {
                 using (context.PushOpacity(color.A / 255.0))
-                    context.DrawImage(source, src, new Rect(0, 0, 1, 1));
+                    context.DrawImage(source, src, dest);
             }
             else
             {
-                context.DrawImage(source, src, new Rect(0, 0, 1, 1));
+                context.DrawImage(source, src, dest);
             }
         }
     }
