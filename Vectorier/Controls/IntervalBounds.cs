@@ -14,7 +14,10 @@ public sealed class IntervalBounds(MovesEditorViewModel editor, XElement interva
 {
     private Point _low = Read(interval, "LT", new Point(-100, -150));
     private Point _high = Read(interval, "RB", new Point(100, 150));
-    private Point _corner, _opposite;
+    private static readonly Cursor DiagonalLeft = new(StandardCursorType.TopLeftCorner);
+    private static readonly Cursor DiagonalRight = new(StandardCursorType.TopRightCorner);
+    private Point? _corner;
+    private Point _opposite;
     private double _scale;
 
     private static Point Read(XElement node, string name, Point fallback)
@@ -49,28 +52,42 @@ public sealed class IntervalBounds(MovesEditorViewModel editor, XElement interva
             context.DrawEllipse(Brushes.SteelBlue, new Pen(Brushes.White), point, 5, 5);
     }
 
+    private Point? CornerAt(Point p)
+    {
+        var rect = Box;
+        bool left = p.X <= rect.Center.X;
+        bool top = p.Y <= rect.Center.Y;
+        var corner = new Point(left ? rect.Left : rect.Right, top ? rect.Top : rect.Bottom);
+        if (Math.Abs(corner.X - p.X) > 10 || Math.Abs(corner.Y - p.Y) > 10)
+        {
+            Cursor = null;
+            return null;
+        }
+        Cursor = left == top ? DiagonalLeft : DiagonalRight;
+        return corner;
+    }
+
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
-        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
-        var p = e.GetPosition(this);
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || CornerAt(e.GetPosition(this)) is not { } point) return;
         var rect = Box;
-        foreach (var point in new[] { rect.TopLeft, rect.TopRight, rect.BottomLeft, rect.BottomRight })
-        {
-            if (Math.Abs(point.X - p.X) > 10 || Math.Abs(point.Y - p.Y) > 10) continue;
-            _corner = point;
-            _opposite = point == rect.TopLeft ? _high : point == rect.BottomRight ? _low
-                : point == rect.BottomLeft ? new Point(_high.X, _low.Y) : new Point(_low.X, _high.Y);
-            e.Pointer.Capture(this);
-            break;
-        }
+        _corner = point;
+        _opposite = point == rect.TopLeft ? _high : point == rect.BottomRight ? _low
+            : point == rect.BottomLeft ? new Point(_high.X, _low.Y) : new Point(_low.X, _high.Y);
+        e.Pointer.Capture(this);
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
-        if (e.Pointer.Captured != this) return;
+        if (_corner == null || e.Pointer.Captured != this)
+        {
+            CornerAt(e.GetPosition(this));
+            return;
+        }
         var p = e.GetPosition(this) - Screen(default);
         double x = Math.Round(p.X / _scale), y = Math.Round(p.Y / _scale);
         if (x == _opposite.X || y == _opposite.Y) return;
+        Cursor = (x < _opposite.X) == (y < _opposite.Y) ? DiagonalLeft : DiagonalRight;
         _low = new Point(Math.Min(x, _opposite.X), Math.Min(y, _opposite.Y));
         _high = new Point(Math.Max(x, _opposite.X), Math.Max(y, _opposite.Y));
         InvalidateVisual();
@@ -78,7 +95,7 @@ public sealed class IntervalBounds(MovesEditorViewModel editor, XElement interva
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
-        if (e.Pointer.Captured != this) return;
+        if (_corner == null || e.Pointer.Captured != this) return;
         static string Pair(Point point) => FormattableString.Invariant($"{point.X}|{point.Y}");
         var low = Pair(_low);
         var high = Pair(_high);

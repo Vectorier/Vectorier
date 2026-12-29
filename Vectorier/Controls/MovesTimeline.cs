@@ -271,6 +271,7 @@ public sealed class MovesTimeline : Control
         {
             _pan = p.X + _offset * Unit;
             _drag = Drag.Pan;
+            Cursor = Scene.SceneView.HandCursor;
         }
         else if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
@@ -403,6 +404,7 @@ public sealed class MovesTimeline : Control
 
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
+        if (_drag == Drag.Pan) Cursor = Hand;
         _drag = Drag.None;
         _key = null;
         _track = null;

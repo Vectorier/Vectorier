@@ -164,15 +164,9 @@ public sealed partial class MovesPreview
         return true;
     }
 
-    private bool MoveHandle(PointerEventArgs e)
+    private void MoveHandle(PointerEventArgs e)
     {
-        var point = e.GetPosition(this);
-        if (_held == Handle.None)
-        {
-            Cursor = _handles.Exists(h => h.Hit.Contains(point)) ? Grab : Cursor.Default;
-            return false;
-        }
-        var delta = point - _down;
+        var delta = e.GetPosition(this) - _down;
         switch (_held)
         {
             case Handle.Velocity:
@@ -186,7 +180,6 @@ public sealed partial class MovesPreview
         if (_held is Handle.Gravity or Handle.Velocity && DataContext is MovesEditorViewModel vm)
             vm.Scrubber?.Apply(vm.Frame, new System.Numerics.Vector3((float)_vx, (float)_vy, 0), (float)_gravity);
         RedrawScene();
-        return true;
     }
 
     private void CommitHandle()

@@ -32,7 +32,7 @@ public sealed partial class MovesPreview : Control
         {
             if (value && !_space) ConsumedSpacePan = false;
             _space = value;
-            if (!IsDragging) Cursor = value ? Grab : Cursor.Default;
+            if (!IsDragging) UpdateHoverCursor();
         }
     }
 
@@ -100,11 +100,13 @@ public sealed partial class MovesPreview : Control
         {
             _gesture = _right && e.KeyModifiers.HasFlag(KeyModifiers.Alt) ? Gesture.Zoom : Gesture.Pan;
             if (SpacePanHeld) ConsumedSpacePan = true;
-            Cursor = Grab;
+            if (_gesture == Gesture.Zoom) Cursor = SceneView.ZoomCursor;
+            else if (!buttons.IsMiddleButtonPressed) Cursor = SceneView.HandCursor;
         }
         else if (buttons.IsLeftButtonPressed) BeginEdit(e, vm);
         else return;
 
+        if (_held != Handle.None) Cursor = Grab;
         if (_gesture is Gesture.Move or Gesture.Spawn) Cursor = Moving;
         if (_gesture == Gesture.Resize) Cursor = EdgeCursor(_edge);
         _pointer = e.Pointer;
@@ -135,14 +137,20 @@ public sealed partial class MovesPreview : Control
         else _gesture = Gesture.Marquee;
     }
 
-    private void Hover(PointerEventArgs e, MovesEditorViewModel vm, Point point)
+    private void UpdateHoverCursor()
+    {
+        if (SpacePanHeld) Cursor = SceneView.HandCursor;
+        else if (IsPointerOver && DataContext is MovesEditorViewModel vm) Hover(vm, _last);
+        else Cursor = null;
+    }
+
+    private void Hover(MovesEditorViewModel vm, Point point)
     {
         const string navigation = "Middle or right drag to pan. Scroll to zoom.";
         string hint = navigation;
-        if (SpacePanHeld || vm.Playing || vm.Previewing) Cursor = Grab;
+        if (SpacePanHeld || vm.Playing || vm.Previewing) Cursor = SceneView.HandCursor;
         else
         {
-            MoveHandle(e);
             var edge = EdgeAt(point);
             if (edge != RectHandle.None)
             {
@@ -154,12 +162,18 @@ public sealed partial class MovesPreview : Control
                 Cursor = Moving;
                 hint = "Drag the red X to set the starting point for Play with Controls.";
             }
+            else if (!HasSelection && _handles.Exists(h => h.Hit.Contains(point)))
+                Cursor = Grab;
             else if (HitPlatform(vm, point) != null || HasSelection && SelectionRect.Contains(point))
             {
                 Cursor = Moving;
                 hint = "Drag to move. Shift-click to select several. Drag an edge to resize.";
             }
-            else if (HasSelection) hint = "Click to deselect. " + navigation;
+            else
+            {
+                Cursor = null;
+                if (HasSelection) hint = "Click to deselect. " + navigation;
+            }
         }
         hint = ToolHint(point) ?? hint;
         if (!Equals(ToolTip.GetTip(this), hint)) ToolTip.SetTip(this, hint);
@@ -171,7 +185,8 @@ public sealed partial class MovesPreview : Control
         var point = e.GetPosition(this);
         if (!IsDragging)
         {
-            Hover(e, vm, point);
+            _last = point;
+            Hover(vm, point);
             return;
         }
         if (_pointer != e.Pointer) return;
@@ -182,7 +197,11 @@ public sealed partial class MovesPreview : Control
         if (_gesture is Gesture.Pan or Gesture.Zoom)
         {
             double speed = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 3 : 1;
-            if (_gesture == Gesture.Pan) Pan(delta * speed);
+            if (_gesture == Gesture.Pan)
+            {
+                Cursor = SceneView.HandCursor;
+                Pan(delta * speed);
+            }
             else ZoomAt(_press, Math.Exp(ZoomDistance(delta) * .005 * speed));
             return;
         }
@@ -248,7 +267,7 @@ public sealed partial class MovesPreview : Control
         _starts.Clear();
         ReleaseHandle();
         if (pointer.Captured == this) pointer.Capture(null);
-        Cursor = SpacePanHeld ? Grab : Cursor.Default;
+        UpdateHoverCursor();
         RedrawScene();
     }
 

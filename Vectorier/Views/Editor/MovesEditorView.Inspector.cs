@@ -81,7 +81,7 @@ public partial class MovesEditorView
         {
             var flyout = new Flyout();
             var panel = new StackPanel { Width = 235, Spacing = 4 };
-            var search = Tip(new TextBox { PlaceholderText = "Filter…" }, "Type part of the name to find it.");
+            var search = Tip(new Controls.SearchBox { PlaceholderText = "Filter…" }, "Type part of the name to find it.");
             var list = new ListBox { MaxHeight = 260 };
             var options = values.Distinct().ToArray();
             void Filter()
