@@ -113,7 +113,7 @@ public partial class MovesEditorView
         return Tip(button, label);
     }
 
-    private static Grid Row(XElement node, string name, Control control)
+    private Grid Row(XElement node, string name, Control control)
     {
         string columns = name switch { "Key" => "Auto,*", "Sides" => "72,*", _ => "112,*" };
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions(columns), Classes = { "field" }, ColumnSpacing = 4 };
@@ -132,6 +132,7 @@ public partial class MovesEditorView
         Grid.SetColumn(control, 1);
         if (name != "Key") control.HorizontalAlignment = HorizontalAlignment.Stretch;
         grid.Children.Add(control);
+        EnableNumberDrag(node, name, label, control);
         return grid;
     }
 
@@ -277,6 +278,9 @@ public partial class MovesEditorView
             }
             Fields.Children.Add(row);
         }
+
+        if (_shownSlope != null && (evt || node.Name == "ReactionGroup"))
+            SlopeField(_shownSlope, "Trapezoid");
 
         if (node != Vm.Entry)
         {

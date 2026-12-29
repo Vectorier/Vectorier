@@ -38,11 +38,14 @@ public sealed partial class MovesEditorViewModel
     {
         get
         {
-            string name = PreviewName ?? "Select a move";
-            if (Source != null && InRecording && name == Move?.Name.LocalName)
-                return $"{Source.Move.Name} → {name} · {Prediction!.SourceFrameAt(Prediction.TickAt(Playhead))}" + (_forced ? " · Forced" : "");
-            if (!InRecording || name == Move?.Name.LocalName || name == "Ragdoll") return name;
-            return $"{name} · {Prediction!.SourceFrameAt(Prediction.TickAt(Playhead))}";
+            if (PreviewName is not { } name) return "Select a move";
+            if (name == "Ragdoll" || Scrubber == null) return name;
+            // The first strip follows the ruler, later moves use their own frame numbers.
+            bool first = !InRecording || Playhead < Prediction!.Segments[0].End;
+            int frame = first ? Frame : Prediction!.SourceFrameAt(Prediction.TickAt(Playhead));
+            if (Source != null && InRecording && first)
+                return $"{Source.Move.Name} → {name} · {frame}" + (_forced ? " · Forced" : "");
+            return $"{name} · {frame}";
         }
     }
 

@@ -108,7 +108,9 @@ public sealed partial class MovesPreview
             }
             else (_center, _scale, _manual) = (_editCenter, _editScale, _editManual);
         }
-        if (!vm.Playing && vm.HasPose && (_framedMove != vm.Move?.Name.LocalName || !_manual && (_framedSize != Bounds.Size || vm.Prediction != null && _framedPrediction != vm.Prediction)))
+        bool newPath = !HasSelection && vm.Prediction != null && _framedPrediction != vm.Prediction;
+        if (!vm.Playing && !DraggingItem && vm.HasPose &&
+            (_framedMove != vm.Move?.Name.LocalName || !_manual && (_framedSize != Bounds.Size || newPath)))
             FitCamera();
 
         // Leave the camera alone until the runner reaches the edge. Panning takes over immediately.
@@ -120,7 +122,7 @@ public sealed partial class MovesPreview
             runner.Y - Math.Clamp(runner.Y, dy, Bounds.Height - dy)) / _scale;
     }
 
-    private bool DraggingItem => _gesture is Gesture.Move or Gesture.Resize or Gesture.Spawn or Gesture.Marquee or Gesture.Limit || _held != Handle.None;
+    private bool DraggingItem => _gesture is Gesture.Move or Gesture.Resize or Gesture.Base or Gesture.Spawn or Gesture.Marquee or Gesture.Limit || _held != Handle.None;
 
     private bool _zoomUseY;
 

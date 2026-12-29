@@ -14,7 +14,7 @@ namespace Vectorier.Controls;
 
 public sealed partial class MovesPreview : Control
 {
-    private enum Gesture { None, Pan, Zoom, Move, Resize, Spawn, Marquee, Limit }
+    private enum Gesture { None, Pan, Zoom, Move, Resize, Base, Spawn, Marquee, Limit }
     private Gesture _gesture;
     private IPointer? _pointer;
     private Point _press, _last, _spawn;
@@ -111,6 +111,7 @@ public sealed partial class MovesPreview : Control
 
         if (_held != Handle.None) Cursor = Grab;
         if (_gesture is Gesture.Move or Gesture.Spawn) Cursor = Moving;
+        if (_gesture == Gesture.Base) Cursor = Vertical;
         if (_gesture == Gesture.Resize) Cursor = EdgeCursor(_edge);
         _pointer = e.Pointer;
         e.Pointer.Capture(this);
@@ -121,6 +122,7 @@ public sealed partial class MovesPreview : Control
     private void BeginEdit(PointerPressedEventArgs e, MovesEditorViewModel vm)
     {
         if (BeginLimit(vm)) return;
+        if (AtBase(_press)) { BeginTransform(Gesture.Base); return; }
         _edge = EdgeAt(_press);
         if (_edge != RectHandle.None) BeginTransform(Gesture.Resize);
         else if (HitSpawn(vm, _press))
@@ -137,7 +139,7 @@ public sealed partial class MovesPreview : Control
             else if (_additive) _toggle = hit;
             BeginTransform(Gesture.Move);
         }
-        else if (HasSelection && SelectionRect.Contains(_press)) BeginTransform(Gesture.Move);
+        else if (_selection.Count > 1 && SelectionRect.Contains(_press)) BeginTransform(Gesture.Move);
         else _gesture = Gesture.Marquee;
     }
 
@@ -153,6 +155,11 @@ public sealed partial class MovesPreview : Control
         const string navigation = "Middle or right drag to pan. Scroll to zoom.";
         string hint = navigation;
         if (SpacePanHeld || vm.Playing || vm.Previewing) Cursor = SceneView.HandCursor;
+        else if (AtBase(point))
+        {
+            Cursor = Vertical;
+            hint = "Drag to change the base height without changing the slope.";
+        }
         else if (LimitAt(point) is { } limit)
         {
             Cursor = limit.Vertical ? Vertical : Horizontal;
@@ -164,7 +171,8 @@ public sealed partial class MovesPreview : Control
             if (edge != RectHandle.None)
             {
                 Cursor = EdgeCursor(edge);
-                hint = "Drag to resize. Shift keeps proportions. Alt resizes from the center.";
+                hint = SelectedTrapezoid != null ? "Drag to keep the slope angle. Hold Ctrl to resize freely."
+                    : "Drag to resize. Shift keeps proportions. Alt resizes from the center.";
             }
             else if (HitSpawn(vm, point))
             {
@@ -173,7 +181,7 @@ public sealed partial class MovesPreview : Control
             }
             else if (!HasSelection && _handles.Exists(h => h.Hit.Contains(point)))
                 Cursor = Grab;
-            else if (HitPlatform(vm, point) != null || HasSelection && SelectionRect.Contains(point))
+            else if (HitPlatform(vm, point) != null || _selection.Count > 1 && SelectionRect.Contains(point))
             {
                 Cursor = Moving;
                 hint = "Drag to move. Shift-click to select several. Drag an edge to resize.";
@@ -216,9 +224,9 @@ public sealed partial class MovesPreview : Control
         }
         if (vm.Playing || vm.Previewing) return;
         if (_gesture == Gesture.Limit) { MoveLimit(point, e.KeyModifiers); return; }
-        if (_held != Handle.None) { MoveHandle(e); return; }
+        if (_held != Handle.None) { MoveHandle(e.KeyModifiers.HasFlag(KeyModifiers.Shift)); return; }
         if (!_dragged && _gesture == Gesture.Move) return;
-        if (_gesture is Gesture.Move or Gesture.Resize) Transform(vm, point, e.KeyModifiers);
+        if (_gesture is Gesture.Move or Gesture.Resize or Gesture.Base) Transform(vm, point, e.KeyModifiers);
         else if (_gesture == Gesture.Spawn)
         {
             var p = vm.SpawnPosition + (point - _press) / _scale;
@@ -236,13 +244,14 @@ public sealed partial class MovesPreview : Control
         bool menu = _right && _gesture == Gesture.Pan && !_space && !_dragged;
         if (vm is { Playing: false, Previewing: false })
         {
-            if (_gesture is Gesture.Move or Gesture.Resize)
+            if (_gesture is Gesture.Move or Gesture.Resize or Gesture.Base)
             {
-                var changes = _starts.Where(pair => pair.Value != BoundsOf(pair.Key))
+                var changes = _starts
                     .Select(pair => (pair.Key, (Rect?)pair.Value, (Rect?)BoundsOf(pair.Key))).ToArray();
                 _starts.Clear();
-                if (changes.Length > 0) vm.ChangePlatforms(changes);
-                else if (!_dragged && _gesture == Gesture.Move)
+                if (_dragged || changes.Any(c => c.Item2 != c.Item3)) vm.ChangePlatforms(changes, _baseHeights);
+                _baseHeights.Clear();
+                if (!_dragged && _gesture == Gesture.Move)
                 {
                     if (_toggle != null) Select(_selection.Where(p => p != _toggle).ToArray());
                     else if (!_additive && _selection.Count > 1) Select(HitPlatform(vm, _press) is { } hit ? [hit] : []);
@@ -276,6 +285,8 @@ public sealed partial class MovesPreview : Control
         _gesture = Gesture.None;
         _toggle = null;
         foreach (var (platform, rect) in _starts) SetRect(platform, rect);
+        foreach (var (slope, height) in _baseHeights) slope.BaseHeight = height;
+        _baseHeights.Clear();
         _starts.Clear();
         ReleaseHandle();
         if (pointer.Captured == this) pointer.Capture(null);

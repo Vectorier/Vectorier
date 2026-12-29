@@ -21,7 +21,7 @@ public sealed partial class MovesPreview
     private static readonly IBrush MinBrush = Brush.Parse("#006C73"), MaxBrush = Brush.Parse("#963E12");
     private static readonly Pen Guide = new(Brushes.SlateGray, 1.5, DashStyle.Dash);
 
-    public bool HasConditionPlatform => _selection.Count == 1 && _selection.First() is PlatformElement;
+    public bool HasConditionPlatform => _selection.Count == 1 && _selection.First() is PlatformElement or TrapezoidElement;
     public bool EditingCondition => HasConditionPlatform &&
         DataContext is MovesEditorViewModel { Playing: false, Previewing: false, Selected.Parent: { } parent } &&
         MovesDocument.IsReaction(parent);
@@ -36,11 +36,11 @@ public sealed partial class MovesPreview
     private (Point Corner, bool Vertical, int Direction, int Side) Axis(MovesEditorViewModel vm)
     {
         var node = vm.Selected;
-        var r = BoundsOf(_selection.First());
         int sign = DebugState(vm).Facing;
         int index = Math.Clamp(MovesDocument.Number(node, "Corner"), 0, 3);
         if (sign < 0) index ^= 1;
-        var corner = index switch { 1 => r.TopRight, 2 => r.BottomRight, 3 => r.BottomLeft, _ => r.TopLeft };
+        if (node.Name == "Height" && SelectedTrapezoid != null) index = sign < 0 ? 1 : 0;
+        var corner = _selection.First().GetLocalCorners()[index];
         int x = index is 0 or 3 ? 1 : -1, y = index < 2 ? 1 : -1;
         bool vertical = node.Name.LocalName is "Height" or "DeltaY" or "VelosityY";
         // Only dimensions run into the platform. Signed distances follow the runner or point down.
@@ -66,6 +66,13 @@ public sealed partial class MovesPreview
         RedrawScene();
     }
 
+    private double ContactHeight(MovesEditorViewModel vm)
+    {
+        if (SelectedTrapezoid is not { } slope) return _selection.First().Height;
+        // TrapezoidRunner measures the side the runner approaches.
+        return (DebugState(vm).Facing > 0) == (slope.TrapezoidType == 1) ? slope.BaseHeight : slope.Height;
+    }
+
     public double LimitValue(string key)
     {
         if (!HasConditionPlatform || DataContext is not MovesEditorViewModel vm) return 0;
@@ -74,7 +81,7 @@ public sealed partial class MovesPreview
         if (node.Attribute(key) != null) return Read(node, key);
         var r = BoundsOf(_selection.First());
         if (key == "Min") return IsSize(node) || node.Attribute("Max") == null ? 0 : Math.Min(0, Read(node, "Max") - 25);
-        double sample = node.Name.LocalName switch { "Width" => r.Width, "Height" => r.Height, _ => IsSpeed(node) ? 15 : 50 };
+        double sample = node.Name.LocalName switch { "Width" => r.Width, "Height" => ContactHeight(vm), _ => IsSpeed(node) ? 15 : 50 };
         return Math.Max(sample, Read(node, "Min") + 25);
     }
 
@@ -132,7 +139,7 @@ public sealed partial class MovesPreview
         if (IsSize(node))
         {
             label = node.Name.LocalName;
-            sample = vertical ? _selection.First().Height : _selection.First().Width;
+            sample = vertical ? ContactHeight(vm) : _selection.First().Width;
         }
         else if (IsSpeed(node) && DebugState(vm).Speed is { } speed)
         {

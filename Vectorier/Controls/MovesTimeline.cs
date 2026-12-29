@@ -21,8 +21,6 @@ public sealed class MovesTimeline : Control
     private sealed record Track(XElement Node, string Label, int First, int Last);
     private readonly List<Track> _tracks = new();
     private MovesEditorViewModel Editor => (MovesEditorViewModel)DataContext!;
-    private static readonly Cursor Hand = new(StandardCursorType.Hand);
-    private static readonly Cursor Resize = new(StandardCursorType.SizeWestEast);
     private Drag _drag;
     private Track? _track;
     private XElement? _key;
@@ -72,7 +70,6 @@ public sealed class MovesTimeline : Control
     {
         _tracks.Clear();
         _labelWidth = 94;
-        Cursor = Cursor.Default;
         if (_move != Editor.Move)
         {
             _move = Editor.Move;
@@ -301,7 +298,6 @@ public sealed class MovesTimeline : Control
         {
             _pan = p.X + _offset * Unit;
             _drag = Drag.Pan;
-            Cursor = Scene.SceneView.HandCursor;
         }
         else if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
@@ -347,27 +343,23 @@ public sealed class MovesTimeline : Control
 
     private string Hover(Point p)
     {
-        Cursor = Cursor.Default;
         double cursor = X(CursorFrame) + Unit / 2;
         double half = Math.Max(13, Math.Round(CursorFrame).ToString().Length * 3.5 + 4);
         if (cursor >= Left && cursor <= Bounds.Width && p.Y is >= 1 and <= 20 &&
             Math.Abs(p.X - Math.Clamp(cursor, half, Bounds.Width - half)) <= half &&
             (!Editor.Playing || Editor.Game.MoveName == Editor.Move?.Name.LocalName))
         {
-            Cursor = Hand;
             return "Drag to scrub";
         }
         var track = TrackAt(p);
         if (p.X < Left)
         {
-            if (track != null) Cursor = Hand;
             return track?.Label ?? "";
         }
         if (track != null)
         {
             if (EventAt(track, p.X) is { } evt)
             {
-                Cursor = Hand;
                 int frame = Number(evt, "Frame");
                 string sound = SoundSummary(evt);
                 string label = sound.Length > 0 ? $"Frame {frame} · {sound}" : $"Frame {frame}";
@@ -375,12 +367,10 @@ public sealed class MovesTimeline : Control
             }
             if (IntervalDrag(track, p.X) is Drag.Start or Drag.End)
             {
-                Cursor = Resize;
                 return "Drag to trim the interval";
             }
             if (IntervalDrag(track, p.X) == Drag.Slide)
             {
-                Cursor = Hand;
                 return "Drag to move the interval";
             }
         }
@@ -455,7 +445,6 @@ public sealed class MovesTimeline : Control
 
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
-        Cursor = Cursor.Default;
         _drag = Drag.None;
         _key = null;
         _track = null;

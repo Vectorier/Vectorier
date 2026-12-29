@@ -17,6 +17,7 @@ public sealed partial class MovesPreview
     private readonly HashSet<SceneElement> _selection = new();
     private readonly Dictionary<SceneElement, Rect> _starts = new();
     private readonly SceneRenderer.Labels _labels = new();
+    private readonly Dictionary<TrapezoidElement, double> _baseHeights = new();
     private readonly PlatformElement _floorView = new();
     private SceneElement[] _clipboard = [];
     private Rect _original;
@@ -34,6 +35,10 @@ public sealed partial class MovesPreview
     public bool HasSelection => _selection.Count > 0;
     public event Action? SelectionChanged;
     public AreaElement? SelectedArea => _selection.Count == 1 ? _selection.First() as AreaElement : null;
+    public TrapezoidElement? SelectedTrapezoid => _selection.Count == 1 ? _selection.First() as TrapezoidElement : null;
+    private bool AtBase(Point point) => SelectedTrapezoid != null &&
+        Math.Abs(point.X - SelectionRect.Center.X) <= 7 && Math.Abs(point.Y - SelectionRect.Bottom) <= 7;
+
     public bool CanPaste => _clipboard.Length > 0;
 
     public void PruneSelection()
@@ -80,10 +85,14 @@ public sealed partial class MovesPreview
             if (rect.Width >= 36)
                 foreach (var y in new[] { rect.Top, rect.Bottom })
                     context.DrawEllipse(Brushes.White, GripOutline, new Point(rect.Center.X, y), 3, 3);
+            if (SelectedTrapezoid != null)
+                context.DrawRectangle(Brushes.White, GripOutline, new Rect(rect.Center.X - 4, rect.Bottom - 4, 8, 8));
             if (rect.Height >= 36)
                 foreach (var x in new[] { rect.Left, rect.Right })
                     context.DrawEllipse(Brushes.White, GripOutline, new Point(x, rect.Center.Y), 3, 3);
         }
+        if (_gesture == Gesture.Base && SelectedTrapezoid is { } slope)
+            DrawLabel(context, $"Base  {slope.BaseHeight:0}", SelectionRect);
         if (_gesture == Gesture.Resize && HasSelection && _dragged)
         {
             var size = Combined(_selection.Select(BoundsOf));
@@ -162,18 +171,28 @@ public sealed partial class MovesPreview
         AddRects([new Rect(start, new Size(150, 200))], [new AreaElement { Name = $"Area{index}" }]);
     }
 
-    public void AddPlatform()
+    public void AddPlatform() => PlacePlatform(new PlatformElement { Width = 150, Height = 115 });
+
+    public void AddTrapezoid(Point? position = null)
+    {
+        var slope = new TrapezoidElement { Width = 200, BaseHeight = 20 };
+        slope.ApplySlopeAngle();
+        if (position is { } point) AddRects([new Rect(point, new Size(slope.Width, slope.Height))], [slope]);
+        else PlacePlatform(slope);
+    }
+
+    private void PlacePlatform(SceneElement element)
     {
         if (DataContext is not MovesEditorViewModel vm || !vm.Ready || IsDragging) return;
         vm.Stop();
         var center = World(new Rect(Bounds.Size).Center);
-        double y = vm.FloorEnabled && Math.Abs(Origin.Y - Bounds.Height / 2) < Bounds.Height * .45 ? -115 : center.Y - 57;
+        double y = vm.FloorEnabled && Math.Abs(Origin.Y - Bounds.Height / 2) < Bounds.Height * .45 ? -element.Height : center.Y - element.Height / 2;
         // Leave room for the new grips, even after a previous platform was resized.
-        var next = new Rect(Math.Round(center.X + 40), Math.Round(y), 150, 115);
+        var next = new Rect(Math.Round(center.X + 40), Math.Round(y), element.Width, element.Height);
         foreach (var p in vm.Platforms.OrderBy(p => p.X))
             if (next.Inflate(10).Intersects(BoundsOf(p)))
                 next = new Rect(Math.Round(p.X + p.Width) + 20, next.Y, next.Width, next.Height);
-        AddRects([next]);
+        AddRects([next], [element]);
     }
 
     private void AddRects(IEnumerable<Rect> rects, SceneElement[]? elements = null)
@@ -211,7 +230,14 @@ public sealed partial class MovesPreview
 
     private SceneElement? HitPlatform(MovesEditorViewModel vm, Point p, int clicks = 1)
     {
-        bool Hit(SceneElement platform) => ScreenRect(BoundsOf(platform)).Contains(p);
+        bool Hit(SceneElement platform)
+        {
+            var point = World(p);
+            if (!BoundsOf(platform).Contains(point)) return false;
+            if (platform is not TrapezoidElement slope) return true;
+            double x = (point.X - slope.X) / slope.Width;
+            return point.Y >= slope.Y + slope.SlopeHeight * (slope.TrapezoidType == 1 ? 1 - x : x);
+        }
         if (clicks < 2) return vm.Platforms.LastOrDefault(Hit);
         var hits = vm.Platforms.Where(Hit).Reverse().ToArray();
         return hits.Length > 0 ? hits[(clicks - 1) % hits.Length] : null;
@@ -242,7 +268,12 @@ public sealed partial class MovesPreview
     {
         _gesture = mode;
         _starts.Clear();
-        foreach (var platform in _selection) _starts[platform] = BoundsOf(platform);
+        _baseHeights.Clear();
+        foreach (var platform in _selection)
+        {
+            _starts[platform] = BoundsOf(platform);
+            if (platform is TrapezoidElement slope) _baseHeights[slope] = slope.BaseHeight;
+        }
         _original = Combined(_starts.Values);
     }
 
@@ -251,11 +282,19 @@ public sealed partial class MovesPreview
         bool shift = mods.HasFlag(KeyModifiers.Shift);
         bool alt = mods.HasFlag(KeyModifiers.Alt);
         bool ctrl = (mods & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
-        double step = ctrl ? 10 : 1;
+        double step = ctrl && _baseHeights.Count == 0 ? 10 : 1;
         Point drag = (screen - _press) / _scale;
         double dx = Math.Round(drag.X / step) * step, dy = Math.Round(drag.Y / step) * step;
 
         double SnapY(double y) => vm.FloorEnabled && !alt && !ctrl && Math.Abs(y * _scale) <= 6 ? 0 : y;
+
+        if (_gesture == Gesture.Base && SelectedTrapezoid is { } selected)
+        {
+            double start = _baseHeights[selected];
+            selected.BaseHeight = Math.Max(1, start + dy);
+            selected.Height = _original.Height + selected.BaseHeight - start;
+            return;
+        }
 
         if (_gesture == Gesture.Move)
         {
@@ -280,6 +319,19 @@ public sealed partial class MovesPreview
             alt || !vertical ? box.Center.Y : top ? box.Bottom : box.Top);
         foreach (var (p, r) in _starts)
         {
+            if (p is TrapezoidElement slope)
+            {
+                SetRect(slope, r);
+                slope.BaseHeight = _baseHeights[slope];
+                double factor = Math.Abs(sx - 1) > Math.Abs(sy - 1) ? sx : sy;
+                slope.ScaleAround(anchor, ctrl ? sx : factor, ctrl ? sy : factor);
+                slope.ApplyIntegerLock();
+                slope.Width = Math.Max(2, slope.Width);
+                slope.BaseHeight = Math.Max(1, Math.Round(slope.BaseHeight));
+                if (!ctrl) slope.ApplySlopeAngle();
+                else slope.Height = Math.Max(slope.Height, slope.BaseHeight + 1);
+                continue;
+            }
             p.X = Math.Round(anchor.X + (r.X - anchor.X) * sx);
             p.Y = Math.Round(anchor.Y + (r.Y - anchor.Y) * sy);
             p.Width = Math.Max(1, Math.Round(r.Width * sx));
@@ -301,6 +353,7 @@ public sealed partial class MovesPreview
         }
         var here = World(p);
         Item("Add Platform Here", "Create a platform with its top left corner here.", () => AddRects([new Rect(here, new Size(150, 115))]));
+        Item("Add Trapezoid Here", "Place the top left of the slope’s bounding box here.", () => AddTrapezoid(here));
         Item("Add Area Here", "Place the top left corner of an area here.", () => AddArea(here));
         if (vm.CustomSpawn)
             Item("Move Spawn Here", "Put the red X here.", () => vm.ChangeSpawn(new Point(Math.Round(here.X), Math.Round(here.Y))));

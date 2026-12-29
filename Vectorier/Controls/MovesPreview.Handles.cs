@@ -141,10 +141,10 @@ public sealed partial class MovesPreview
         }
         return _handles.FindLast(h => h.Hit.Contains(point)).Kind switch
         {
-            Handle.Velocity => "Drag to set speed and direction.",
-            Handle.Gravity => "Drag down for more gravity or up for less.",
-            Handle.Horizontal => "Drag left or right to change DetectorH.",
-            Handle.Vertical => "Drag up or down to change DetectorV.",
+            Handle.Velocity => "Drag to set speed and direction. Hold Shift to snap to steps of 5.",
+            Handle.Gravity => "Drag down for more gravity or up for less. Hold Shift to snap to steps of 0.5.",
+            Handle.Horizontal => "Drag left or right to change DetectorH. Hold Shift to snap to steps of 5.",
+            Handle.Vertical => "Drag up or down to change DetectorV. Hold Shift to snap to steps of 5.",
             _ => null
         };
     }
@@ -169,21 +169,63 @@ public sealed partial class MovesPreview
         return true;
     }
 
-    private void MoveHandle(PointerEventArgs e)
+    internal void MoveHandle(bool snap)
     {
-        var delta = e.GetPosition(this) - _down;
+        if (_held == Handle.None) return;
+        var delta = _last - _down;
+
+        // Snap the value itself so a fractional starting value can still land on zero.
+        double Value(double start, double change, bool gravity = false)
+        {
+            if (!snap) return start + Math.Round(change, gravity ? 1 : 0);
+            double step = gravity ? 0.5 : 5;
+            double value = Math.Round((start + change) / step, MidpointRounding.AwayFromZero) * step;
+            return value == 0 ? 0 : value;
+        }
+
         switch (_held)
         {
             case Handle.Velocity:
-                _vx = _initial + Math.Round(delta.X / _velocityStep);
-                _vy = _initialY + Math.Round(delta.Y / _velocityStep);
+                _vx = Value(_initial, delta.X / _velocityStep);
+                _vy = Value(_initialY, delta.Y / _velocityStep);
                 break;
-            case Handle.Gravity: _gravity = _initial + Math.Round(delta.Y / _gravityStep, 1); break;
-            case Handle.Horizontal: _horizontal = Math.Abs(_initial + Math.Round(delta.X * _sign / _unit)); break;
-            case Handle.Vertical: _vertical = Math.Abs(_initial + Math.Round(delta.Y * _sign / _unit)); break;
+            case Handle.Gravity: _gravity = Value(_initial, delta.Y / _gravityStep, gravity: true); break;
+            case Handle.Horizontal: _horizontal = Math.Abs(Value(_initial, delta.X * _sign / _unit)); break;
+            case Handle.Vertical: _vertical = Math.Abs(Value(_initial, delta.Y * _sign / _unit)); break;
         }
         if (_held is Handle.Gravity or Handle.Velocity && DataContext is MovesEditorViewModel vm)
             vm.Scrubber?.Apply(vm.Frame, new System.Numerics.Vector3((float)_vx, (float)_vy, 0), (float)_gravity);
+        RedrawScene();
+    }
+
+    internal void PreviewNumber(XElement node, string name, double value)
+    {
+        if (DataContext is not MovesEditorViewModel vm || vm.Move != node || !vm.HasPose || IsDragging) return;
+        var kind = name switch
+        {
+            "VelocityX" or "VelocityY" => Handle.Velocity,
+            "Gravity" => Handle.Gravity,
+            "DeltaDetectorH" => Handle.Horizontal,
+            "DeltaDetectorV" => Handle.Vertical,
+            _ => Handle.None
+        };
+        if (kind == Handle.None) return;
+        if (_held == Handle.None) _handleOrigin = Screen(vm.Model!.Placed.Object.CenterOfMassNode.Start);
+        _held = kind;
+        _vx = name == "VelocityX" ? value : Read(node, "VelocityX");
+        _vy = name == "VelocityY" ? value : Read(node, "VelocityY");
+        _gravity = name == "Gravity" ? value : Read(node, "Gravity");
+        _horizontal = name == "DeltaDetectorH" ? value : Read(node, "DeltaDetectorH");
+        _vertical = name == "DeltaDetectorV" ? value : Read(node, "DeltaDetectorV");
+        if (kind is Handle.Gravity or Handle.Velocity)
+            vm.Scrubber?.Apply(vm.Frame, new System.Numerics.Vector3((float)_vx, (float)_vy, 0), (float)_gravity);
+        RedrawScene();
+    }
+
+    internal void EndNumberPreview()
+    {
+        if (IsDragging || _held == Handle.None) return;
+        ReleaseHandle();
         RedrawScene();
     }
 

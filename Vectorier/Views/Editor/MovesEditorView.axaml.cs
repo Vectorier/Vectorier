@@ -112,6 +112,7 @@ public partial class MovesEditorView : UserControl
         Detectors.IsCheckedChanged += (_, _) => ChangeTool();
         Pose.IsCheckedChanged += (_, _) => ChangeTool();
         AddPlatform.Click += (_, _) => Preview.AddPlatform();
+        AddTrapezoid.Click += (_, _) => Preview.AddTrapezoid();
         FitView.Click += (_, _) => Preview.FitView();
         FindRunner.Click += (_, _) => Preview.FrameRunner();
         Preview.SelectionChanged += SceneSelectionChanged;
@@ -145,6 +146,8 @@ public partial class MovesEditorView : UserControl
         Nodes.IsCheckedChanged += (_, _) => SetNodes(false);
         AddHandler(KeyUpEvent, (_, e) =>
         {
+            if (e.Key is Key.LeftShift or Key.RightShift && Preview.IsDragging)
+                Preview.MoveHandle(e.KeyModifiers.HasFlag(KeyModifiers.Shift));
             if (e.Key != Key.Space || !Preview.SpacePanHeld) return;
             Preview.SpacePanHeld = false;
             if (!Preview.ConsumedSpacePan && !Preview.IsDragging) Toggle();
@@ -243,6 +246,7 @@ public partial class MovesEditorView : UserControl
 
     private void CancelInput(object? sender, EventArgs e)
     {
+        _cancelNumberDrag?.Invoke();
         Preview.SpacePanHeld = false;
         Preview.CancelDrag();
     }
@@ -255,7 +259,7 @@ public partial class MovesEditorView : UserControl
         Preview.RedrawScene();
     }
 
-    private bool SceneTarget => Preview.SelectedArea != null || Preview.HasSelection &&
+    private bool SceneTarget => Preview.SelectedArea != null || _inspectingSlope || Preview.HasSelection &&
         (_sceneFocused || Vm.Selected.Parent == Vm.Document.Root);
 
     private void FindInLibrary()
@@ -302,6 +306,12 @@ public partial class MovesEditorView : UserControl
     private void KeyPressed(object? sender, KeyEventArgs e)
     {
         if (!Vm.Ready || e.Source is not Control source) return;
+        if (_cancelNumberDrag != null)
+        {
+            if (e.Key == Key.Escape) _cancelNumberDrag();
+            e.Handled = true;
+            return;
+        }
         if (SourcePanel.IsVisible && e.Key == Key.Escape)
         {
             NavigateBack();
@@ -313,6 +323,7 @@ public partial class MovesEditorView : UserControl
         if (Preview.IsDragging)
         {
             if (e.Key == Key.Escape) Preview.CancelDrag();
+            else if (e.Key is Key.LeftShift or Key.RightShift) Preview.MoveHandle(true);
             e.Handled = true;
             return;
         }
@@ -396,7 +407,7 @@ public partial class MovesEditorView : UserControl
         PasteScene.IsEnabled = Preview.CanPaste && !Vm.Playing;
         AllScene.IsEnabled = Vm.Platforms.Count > 0 && !Vm.Playing;
         Copy.IsEnabled = Remove.IsEnabled = Preview.HasSelection || Vm.Selected?.Parent != Vm.Document.Root;
-        AddPlatform.IsEnabled = !Vm.Playing;
+        AddPlatform.IsEnabled = AddTrapezoid.IsEnabled = !Vm.Playing;
         Start.IsEnabled = Vm.Scrubber != null;
         AddInterval.IsEnabled = Vm.Move != null;
         if (!RangeStart.IsFocused) RangeStart.Text = Vm.First.ToString();
@@ -457,6 +468,8 @@ public partial class MovesEditorView : UserControl
             else Preview.PruneSelection();
             _shownDocument = Vm.Document;
             _shownArea = Preview.SelectedArea;
+            _shownSlope = Preview.SelectedTrapezoid;
+            _inspectingSlope = _shownSlope != null && !keepPlatform;
             if (_shown != node) _sceneFocused = false;
             CloseSources();
             var entry = Vm.Entry;
@@ -486,6 +499,7 @@ public partial class MovesEditorView : UserControl
             UpdateTitleIcon(node);
             Fields.Children.Clear();
             if (_shownArea != null) InspectArea(_shownArea);
+            else if (_inspectingSlope) InspectSlope(_shownSlope!);
             else if (node.Parent != Vm.Document.Root) BuildInspector(node);
             else Fields.Children.Add(new TextBlock { Text = "Select New in the library to create the first entry." });
             Timeline.UpdateTracks();
@@ -508,7 +522,7 @@ public partial class MovesEditorView : UserControl
             else ShowPreviousMoves();
             return;
         }
-        if (Preview.SelectedArea != null) { Preview.Deselect(); return; }
+        if (Preview.SelectedArea != null || _inspectingSlope) { Preview.Deselect(); return; }
         if (_history.TryPop(out var prior) && prior.Document == Vm.Document.Root.Document)
             Vm.Select(prior);
         else if (Vm.Selected != Vm.Entry && Vm.Selected.Parent is { } parent)

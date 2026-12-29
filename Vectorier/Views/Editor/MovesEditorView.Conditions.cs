@@ -33,6 +33,7 @@ public partial class MovesEditorView
             add.IsEnabled = Preview.HasConditionPlatform;
             if (!add.IsEnabled) ToolTip.SetTip(add, "Select one platform to edit conditions.");
         }
+        if (Preview.SelectedTrapezoid is { } slope) SlopeField(slope, "Trapezoid");
         if (Preview.HasConditionPlatform) return;
         Fields.Children.Add(Tip(ActionButton("+  Add Platform", Preview.AddPlatform),
             "Select one platform to edit conditions, or add one here."));
@@ -77,6 +78,7 @@ public partial class MovesEditorView
             return;
         }
         if (Vm.Previewing) Vm.Stop();
+        if (Preview.SelectedTrapezoid is { } slope) SlopeField(slope, "Trapezoid");
         ToolTip.SetTip(Title, Help(node, node.Name.LocalName));
         field("Type");
         if (node.Name.LocalName is "DeltaX" or "DeltaY")

@@ -311,9 +311,22 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
         Redraw?.Invoke();
     }
 
-    public void ChangePlatforms(IReadOnlyList<(SceneElement Platform, Rect? Before, Rect? After)> changes)
+    public void SetSlope(TrapezoidElement slope, int type)
     {
-        var edits = changes.Where(c => c.Before != c.After).ToArray();
+        if (type == slope.TrapezoidType) return;
+        Stop();
+        int previous = slope.TrapezoidType;
+        PreviewEdit(redo => slope.TrapezoidType = redo ? type : previous);
+        Redraw?.Invoke();
+    }
+
+    public void ChangePlatforms(IReadOnlyList<(SceneElement Platform, Rect? Before, Rect? After)> changes,
+        IReadOnlyDictionary<TrapezoidElement, double>? bases = null)
+    {
+        var heights = bases?.Where(p => p.Key.BaseHeight != p.Value)
+            .ToDictionary(p => p.Key, p => (Before: p.Value, After: p.Key.BaseHeight));
+        var edits = changes.Where(c => c.Before != c.After ||
+            c.Platform is TrapezoidElement slope && heights?.ContainsKey(slope) == true).ToArray();
         if (edits.Length == 0) return;
         var before = Platforms.ToArray();
         var after = before.ToList();
@@ -324,6 +337,9 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
         }
         PreviewEdit(redo =>
         {
+            if (heights != null)
+                foreach (var (slope, height) in heights)
+                    slope.BaseHeight = redo ? height.After : height.Before;
             Platforms.Clear();
             Platforms.AddRange(redo ? after : before);
             foreach (var edit in edits)

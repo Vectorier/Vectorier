@@ -28,6 +28,12 @@ public partial class SceneRenderer
     internal static Rect DrawMovePlatform(DrawingContext context, SceneElement platform, Matrix matrix, bool selected)
     {
         var bounds = ScreenRect(platform, platform.ParentWorldPosition, matrix);
+        if (platform is TrapezoidElement slope)
+        {
+            var points = ToScreen(slope.GetLocalCorners(), slope.ParentWorldPosition, matrix);
+            DrawPolygon(context, CollisionFill, selected ? SelectionPen : EditorPreferences.ShowPlatformOutline ? CollisionOutline : null, points);
+            return bounds;
+        }
         if (platform is AreaElement) DrawBox(context, bounds, AreaFill, EditorPreferences.ShowOutline ? AreaOutline : null);
         else DrawBox(context, bounds, CollisionFill, EditorPreferences.ShowPlatformOutline ? CollisionOutline : null);
         if (selected)
