@@ -138,13 +138,13 @@ public sealed partial class MovesPreview : Control
 
     private void Hover(MovesEditorViewModel vm, Point point)
     {
-        const string navigation = "Middle or right drag to pan. Scroll to zoom.";
+        const string navigation = "Right-drag or middle-drag to pan. Scroll to zoom.";
         string hint = navigation;
         if (vm.Playing || vm.Previewing) Cursor = SceneView.HandCursor;
         else if (AtBase(point))
         {
             Cursor = Vertical;
-            hint = "Drag to change the base height without changing the slope.";
+            hint = "Drag to adjust the base height.";
         }
         else if (LimitAt(point) is { } limit)
         {
@@ -157,20 +157,20 @@ public sealed partial class MovesPreview : Control
             if (edge != RectHandle.None)
             {
                 Cursor = EdgeCursor(edge);
-                hint = SelectedTrapezoid != null ? "Drag to keep the slope angle. Hold Ctrl to resize freely."
+                hint = SelectedTrapezoid != null ? "Drag to resize at this angle. Ctrl lets you change the slope."
                     : "Drag to resize. Shift keeps proportions. Alt resizes from the center.";
             }
             else if (HitSpawn(vm, point))
             {
                 Cursor = Moving;
-                hint = "Drag the red X to set the starting point for Play with Controls.";
+                hint = "Drag the red X to set where the runner starts.";
             }
             else if (!HasSelection && _handles.Exists(h => h.Hit.Contains(point)))
                 Cursor = Grab;
             else if (HitPlatform(vm, point) != null || _selection.Count > 1 && SelectionRect.Contains(point))
             {
                 Cursor = Moving;
-                hint = "Drag to move. Shift-click to select several. Drag an edge to resize.";
+                hint = "Drag to move. Shift-click to add to the selection.";
             }
             else
             {

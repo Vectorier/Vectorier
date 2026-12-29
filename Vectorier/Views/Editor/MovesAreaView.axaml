@@ -30,43 +30,43 @@
         <Grid Classes="row" ColumnDefinitions="90,*">
             <TextBlock Text="{l:Tr 'Name'}" />
             <TextBox x:Name="NameField" Grid.Column="1" Text="{Binding Name, UpdateSourceTrigger=LostFocus}"
-                     ToolTip.Tip="{l:Tr 'Name'}" />
+                     ToolTip.Tip="{l:Tr 'Name of the Area'}" />
         </Grid>
 
         <TextBlock Classes="section" Text="{l:Tr 'Transform'}" />
         <Grid Classes="row" ColumnDefinitions="90,*,6,*">
             <TextBlock Text="{l:Tr 'Position'}" />
             <NumericUpDown Grid.Column="1" Value="{Binding PosX, Converter={x:Static c:DoubleToDecimalConverter.Instance}}"
-                           FormatString="0.###" Increment="1" ShowButtonSpinner="False" ToolTip.Tip="{l:Tr 'X'}" />
+                           FormatString="0.###" Increment="1" ShowButtonSpinner="False" ToolTip.Tip="{l:Tr 'Horizontal Position.'}" />
             <NumericUpDown Grid.Column="3" Value="{Binding PosY, Converter={x:Static c:DoubleToDecimalConverter.Instance}}"
-                           FormatString="0.###" Increment="1" ShowButtonSpinner="False" ToolTip.Tip="{l:Tr 'Y (up is positive)'}" />
+                           FormatString="0.###" Increment="1" ShowButtonSpinner="False" ToolTip.Tip="{l:Tr 'Vertical Position.'}" />
         </Grid>
         <Grid Classes="row" ColumnDefinitions="90,*" IsEnabled="False">
             <TextBlock Text="{l:Tr 'Rotation'}" />
             <NumericUpDown Grid.Column="1" Value="0"
-                           FormatString="0.###" Increment="1" ShowButtonSpinner="False" ToolTip.Tip="{l:Tr 'Degrees, counter-clockwise'}" />
+                           FormatString="0.###" Increment="1" ShowButtonSpinner="False" ToolTip.Tip="{l:Tr 'Rotate Counterclockwise in degrees.'}" />
         </Grid>
         <Grid Classes="row" ColumnDefinitions="90,*,6,*" IsEnabled="{Binding CanResize}">
             <TextBlock Text="{l:Tr 'Size'}" />
             <NumericUpDown Grid.Column="1" Value="{Binding Width, Converter={x:Static c:DoubleToDecimalConverter.Instance}}"
-                           FormatString="0.###" Increment="1" Minimum="0.001" ShowButtonSpinner="False" ToolTip.Tip="{l:Tr 'Width'}" />
+                           FormatString="0.###" Increment="1" Minimum="0.001" ShowButtonSpinner="False" ToolTip.Tip="{l:Tr 'Set the width of the area.'}" />
             <NumericUpDown Grid.Column="3" Value="{Binding Height, Converter={x:Static c:DoubleToDecimalConverter.Instance}}"
-                           FormatString="0.###" Increment="1" Minimum="0.001" ShowButtonSpinner="False" ToolTip.Tip="{l:Tr 'Height'}" />
+                           FormatString="0.###" Increment="1" Minimum="0.001" ShowButtonSpinner="False" ToolTip.Tip="{l:Tr 'Set the height of the area.'}" />
         </Grid>
         <Grid Classes="row" ColumnDefinitions="90,*" IsEnabled="False">
             <TextBlock Text="{l:Tr 'Layer'}" />
             <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:InspectorViewModel.LayerNames}"
-                      SelectedItem="{Binding Layer, Mode=OneWay}" ToolTip.Tip="{l:Tr 'Parallax layer&#10;Children use their parent\'s layer'}" />
+                      SelectedItem="{Binding Layer, Mode=OneWay}" ToolTip.Tip="{l:Tr 'Choose the parallax layer for this area.'}" />
         </Grid>
         <Grid Classes="row" ColumnDefinitions="90,*" IsEnabled="False">
             <TextBlock Text="{l:Tr 'Order in Layer'}" />
             <NumericUpDown Grid.Column="1" Value="{Binding Order, Mode=OneWay, Converter={x:Static c:IntToDecimalConverter.Instance}}"
-                           FormatString="0" Increment="1" ToolTip.Tip="{l:Tr 'Order in the layer&#10;Higher number stays on top'}" />
+                           FormatString="0" Increment="1" ToolTip.Tip="{l:Tr 'Higher numbers appear in front.'}" />
         </Grid>
         <Grid Classes="row" ColumnDefinitions="90,*">
             <TextBlock Text="{l:Tr 'Game Mode'}" />
             <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:InspectorViewModel.SelectionModes}"
-                      SelectedItem="{Binding Selection}" ToolTip.Tip="{l:Tr 'Which game mode it appears in'}" />
+                      SelectedItem="{Binding Selection}" ToolTip.Tip="{l:Tr 'Choose which game mode uses this area.'}" />
         </Grid>
         <Border Classes="component">
             <StackPanel>

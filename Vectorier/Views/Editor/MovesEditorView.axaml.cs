@@ -95,17 +95,24 @@ public partial class MovesEditorView : UserControl
         Previous.Click += (_, _) => Vm.Scrub(Vm.Frame - 1);
         Step.Click += (_, _) => StepFrame();
         Loop.IsCheckedChanged += (_, _) => Vm.Loop = Loop.IsChecked == true;
-        bool updatingZoom = false;
-        Timeline.ZoomChanged += () =>
+        bool updatingViewport = false;
+        Timeline.ViewportChanged += () =>
         {
-            updatingZoom = true;
+            updatingViewport = true;
             TimelineZoom.Value = Timeline.ZoomLevel;
             TimelineZoom.IsEnabled = Vm.TimelineLast > 2;
-            updatingZoom = false;
+            TimelineScroll.Maximum = Timeline.MaxOffset;
+            TimelineScroll.ViewportSize = TimelineScroll.LargeChange = Timeline.VisibleFrames;
+            TimelineScroll.Value = Timeline.Offset;
+            updatingViewport = false;
         };
         TimelineZoom.ValueChanged += (_, _) =>
         {
-            if (!updatingZoom && _active && Vm.Ready) Timeline.ZoomLevel = TimelineZoom.Value;
+            if (!updatingViewport && _active && Vm.Ready) Timeline.ZoomLevel = TimelineZoom.Value;
+        };
+        TimelineScroll.ValueChanged += (_, _) =>
+        {
+            if (!updatingViewport && _active && Vm.Ready) Timeline.Offset = TimelineScroll.Value;
         };
         Fit.Click += (_, _) => Timeline.Zoom(0);
         AddInterval.Click += (_, _) => { if (Vm.Move != null) Vm.Add(Vm.Move, "Interval"); };
@@ -561,17 +568,28 @@ public partial class MovesEditorView : UserControl
         }
     }
 
+    private void RemoveChild(XElement node)
+    {
+        if (!Vm.Ready || node.Parent == null || node.Document != Vm.Document.Root.Document) return;
+        var parent = node.Parent.Name == "Reactions" ? node.Parent.Parent! : node.Parent;
+        if (node == Vm.Selected) _history.Clear();
+        Vm.Edit(node.Remove, parent);
+    }
+
     private async System.Threading.Tasks.Task DeleteSelected()
     {
         if (!Vm.Ready || !Remove.IsEnabled) return;
         if (SceneTarget) { Preview.RemovePlatform(); return; }
         if (Vm.Selected.Parent == Vm.Document.Root) return;
         var node = Vm.Selected;
-        var parent = node.Parent!;
-        if (node == Vm.Entry && !await AppServices.Dialogs.ConfirmAsync("Delete " + EntryName(node),
+        if (node != Vm.Entry)
+        {
+            RemoveChild(node);
+            return;
+        }
+        if (!await AppServices.Dialogs.ConfirmAsync("Delete " + EntryName(node),
             "Delete this entry? References to it will remain in place.", "Delete")) return;
-        if (parent.Name == "Reactions") parent = parent.Parent!;
-        var next = node == Vm.Entry ? node.ElementsAfterSelf().FirstOrDefault() ?? node.ElementsBeforeSelf().LastOrDefault() ?? parent : parent;
+        var next = node.ElementsAfterSelf().FirstOrDefault() ?? node.ElementsBeforeSelf().LastOrDefault() ?? node.Parent!;
         _history.Clear();
         Vm.Edit(node.Remove, next);
     }

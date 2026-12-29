@@ -32,11 +32,11 @@ public partial class MovesEditorView
         double min = slider?.Minimum ?? (nonnegative ? 0 : int.MinValue);
         double max = slider?.Maximum ?? int.MaxValue;
         double step = name == "Gravity" || limit || slider?.TickFrequency == .1 ? .1 : 1;
-        string hint = $"Drag left or right. Shift snaps to { (name == "Gravity" ? "0.5" : "5") }." +
-            (whole ? "" : " Ctrl makes finer adjustments.");
+        string hint = $"Drag the label. Shift snaps to { (name == "Gravity" ? "0.5" : "5") }." +
+            (whole ? "" : " Ctrl for finer steps.");
         label.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left;
         label.Cursor = NumberCursor;
-        ToolTip.SetTip(label, Help(node, name) + "\n" + hint);
+        Tip(label, Help(node, name) + "\n" + hint);
 
         IPointer? pointer = null;
         double down = 0, current = start;

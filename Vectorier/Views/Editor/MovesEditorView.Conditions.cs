@@ -36,7 +36,7 @@ public partial class MovesEditorView
         if (Preview.SelectedTrapezoid is { } slope) SlopeField(slope, "Trapezoid");
         if (Preview.HasConditionPlatform) return;
         Fields.Children.Add(Tip(ActionButton("+  Add Platform", Preview.AddPlatform),
-            "Select one platform to edit conditions, or add one here."));
+            "Add a platform to edit conditions."));
     }
 
     private void ConditionLink(XElement node)
@@ -53,7 +53,7 @@ public partial class MovesEditorView
         string detail = $"{source}   ·   {range}";
         if (Preview.HasConditionPlatform)
         {
-            Link(Caption(node), node, detail);
+            Link(Caption(node), node, detail, removable: true);
             return;
         }
         var row = new DockPanel { Margin = new Thickness(5, 4) };
@@ -67,7 +67,7 @@ public partial class MovesEditorView
         lines.Children.Add(new TextBlock { Text = Caption(node), TextWrapping = TextWrapping.Wrap });
         lines.Children.Add(Note(detail));
         row.Children.Add(lines);
-        Fields.Children.Add(row);
+        RemovableRow(row, node);
     }
 
     private void ConditionInspector(XElement node, Action<string> field)
@@ -107,7 +107,7 @@ public partial class MovesEditorView
         }
 
         Section("Limits", Tip(ActionButton("Fit Limits", () => { Vm.Stop(); Preview.FrameCondition(); }),
-            "Center the selected platform and both limits in the scene."));
+            "Show the platform and its limits together."));
         foreach (string key in new[] { "Min", "Max" })
         {
             if (node.Attribute(key) is not { } attribute)
@@ -120,7 +120,7 @@ public partial class MovesEditorView
             var remove = ActionButton("×", () => Vm.Edit(attribute.Remove));
             remove.Classes.Add("tool");
             DockPanel.SetDock(remove, Dock.Right);
-            line.Children.Add(Tip(remove, $"Remove the {Friendly(key).ToLowerInvariant()} so the range is open on this side."));
+            line.Children.Add(Tip(remove, $"Remove the {Friendly(key).ToLowerInvariant()} limit."));
             var input = TextField(attribute.Value, value =>
             {
                 if ((double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ||
@@ -141,6 +141,6 @@ public partial class MovesEditorView
             Fields.Children.Add(Note("This reaction can’t start until the minimum is at or below the maximum."));
         Divider();
         Fields.Children.Add(Tip(ActionButton("Remove Condition", () => Vm.Edit(node.Remove, node.Parent!)),
-            "Remove this test from the reaction. You can undo this change."));
+            "Remove this condition from the reaction."));
     }
 }

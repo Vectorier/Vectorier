@@ -141,10 +141,10 @@ public sealed partial class MovesPreview
         }
         return _handles.FindLast(h => h.Hit.Contains(point)).Kind switch
         {
-            Handle.Velocity => "Drag to set speed and direction. Hold Shift to snap to steps of 5.",
-            Handle.Gravity => "Drag down for more gravity or up for less. Hold Shift to snap to steps of 0.5.",
-            Handle.Horizontal => "Drag left or right to change DetectorH. Hold Shift to snap to steps of 5.",
-            Handle.Vertical => "Drag up or down to change DetectorV. Hold Shift to snap to steps of 5.",
+            Handle.Velocity => "Drag to set speed and direction. Shift snaps to steps of 5.",
+            Handle.Gravity => "Drag down to increase gravity. Shift snaps to steps of 0.5.",
+            Handle.Horizontal => "Drag to adjust DetectorH’s reach. Shift snaps to steps of 5.",
+            Handle.Vertical => "Drag to adjust DetectorV’s reach. Shift snaps to steps of 5.",
             _ => null
         };
     }

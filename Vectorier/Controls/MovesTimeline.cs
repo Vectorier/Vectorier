@@ -39,7 +39,15 @@ public sealed class MovesTimeline : Control
     private static readonly IBrush Blue = Brush.Parse("#3379B5"), Red = Brush.Parse("#E05243");
 
     private double MaxZoom => Math.Max(1, Editor.TimelineLast / 2.0);
-    public event Action? ZoomChanged;
+    public event Action? ViewportChanged;
+    public double VisibleFrames => (Editor.TimelineLast + 1) / _zoom;
+    public double MaxOffset => Editor.TimelineLast + 1 - VisibleFrames;
+    public double Offset
+    {
+        get => _offset;
+        set => Pan(value);
+    }
+
     public double ZoomLevel
     {
         get => MaxZoom > 1 ? Math.Log(_zoom, MaxZoom) : 0;
@@ -78,7 +86,6 @@ public sealed class MovesTimeline : Control
         }
         _zoom = Math.Min(_zoom, MaxZoom);
         Pan(_offset);
-        ZoomChanged?.Invoke();
         if (_move != null)
         {
             int index = 0;
@@ -109,7 +116,7 @@ public sealed class MovesTimeline : Control
     public void Follow()
     {
         if (_zoom > 1 && _drag == Drag.None && (X(CursorFrame) < Left || X(CursorFrame + 1) > Bounds.Width))
-            Pan(CursorFrame - (Editor.TimelineLast + 1) / _zoom / 2);
+            Pan(CursorFrame - VisibleFrames / 2);
         InvalidateVisual();
     }
 
@@ -119,12 +126,12 @@ public sealed class MovesTimeline : Control
         double frame = (x - Left) / Unit + _offset;
         _zoom = Math.Clamp(factor * _zoom, 1, MaxZoom);
         Pan(frame - (x - Left) / Unit);
-        ZoomChanged?.Invoke();
     }
 
     private void Pan(double start)
     {
-        _offset = Math.Clamp(start, 0, (Editor.TimelineLast + 1) * (1 - 1 / _zoom));
+        _offset = Math.Clamp(start, 0, MaxOffset);
+        ViewportChanged?.Invoke();
         InvalidateVisual();
     }
 
@@ -376,12 +383,12 @@ public sealed class MovesTimeline : Control
         }
         int at = At(p.X);
         if (at > Editor.PlaybackEnd && at <= Editor.Last && Editor.PredictionSegments.Count > 0)
-            return $"The prediction ends at frame {Editor.PlaybackEnd}. The runner holds the last pose here.";
+            return $"The runner holds the last pose after frame {Editor.PlaybackEnd}.";
         if (p.Y >= Ruler && (p.Y < TracksTop || at > Editor.LastFrame))
         {
             foreach (var segment in Editor.PredictionSegments)
                 if (at >= segment.Start && at <= segment.End)
-                    return $"{segment.Name} · {segment.Start}–{segment.End} · Drag to review the prediction";
+                    return $"{segment.Name} · {segment.Start}–{segment.End} · Drag to scrub the prediction";
         }
         return "Drag to scrub · Ctrl + wheel to zoom · middle drag to pan";
     }

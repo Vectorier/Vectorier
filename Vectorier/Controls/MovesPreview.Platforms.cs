@@ -352,19 +352,19 @@ public sealed partial class MovesPreview
             menu.Items.Add(item);
         }
         var here = World(p);
-        Item("Add Platform Here", "Create a platform with its top left corner here.", () => AddRects([new Rect(here, new Size(150, 115))]));
-        Item("Add Trapezoid Here", "Place the top left of the slope’s bounding box here.", () => AddTrapezoid(here));
-        Item("Add Area Here", "Place the top left corner of an area here.", () => AddArea(here));
+        Item("Add Platform Here", "Place the Platform here.", () => AddRects([new Rect(here, new Size(150, 115))]));
+        Item("Add Trapezoid Here", "Place the Slope here.", () => AddTrapezoid(here));
+        Item("Add Area Here", "Place the Area here.", () => AddArea(here));
         if (vm.CustomSpawn)
-            Item("Move Spawn Here", "Put the red X here.", () => vm.ChangeSpawn(new Point(Math.Round(here.X), Math.Round(here.Y))));
+            Item("Move Spawn Here", "Start the Runner here.", () => vm.ChangeSpawn(new Point(Math.Round(here.X), Math.Round(here.Y))));
         if (HasSelection)
         {
-            Item("Duplicate", "Place a copy to the right (Ctrl+D).", DuplicatePlatform);
+            Item("Duplicate", "Duplicate the selected (Ctrl+D).", DuplicatePlatform);
             Item("Copy", "Copy the selected objects (Ctrl+C).", CopyPlatforms);
             Item("Delete", "Remove the selected objects (Delete).", () => RemovePlatform());
         }
         if (_clipboard.Length > 0) Item("Paste", "Place copied objects in the center (Ctrl+V).", PastePlatforms);
-        Item("Fit View", "Show the whole move and all platforms and areas (A).", FitView);
+        Item("Fit View", "Fit everything in a View (A).", FitView);
         menu.Open(this);
     }
 }

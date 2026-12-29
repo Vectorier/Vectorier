@@ -32,7 +32,7 @@ public partial class MovesEditorView
                 Vm.SetValues(sound, ("Name", string.Join("|", names.Append(name)))));
             variation.IsEnabled = options.Length > 0;
             DockPanel.SetDock(variation, Dock.Right);
-            heading.Children.Add(Tip(variation, "Pick one variation at random each time this sound plays."));
+            heading.Children.Add(Tip(variation, "Play a random variation each time."));
             string title = sounds.Length == 1 ? "Sound" : $"Sound {i + 1}";
             heading.Children.Add(new TextBlock { Text = names.Length > 1 ? title + " · Random" : title,
                 TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });

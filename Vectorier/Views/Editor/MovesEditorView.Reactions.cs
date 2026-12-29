@@ -38,14 +38,14 @@ public partial class MovesEditorView
         var button = ActionButton($"Preview from {preferred.Move.Name}", () => Inspect(preferred), "RunFast");
         button.HorizontalAlignment = HorizontalAlignment.Stretch;
         var row = new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 1 };
-        row.Children.Add(Tip(button, $"Replay {SourceLabel(preferred)}. The timeline starts at the reaction. If the event doesn't fire, the preview marks the transition as forced."));
+        row.Children.Add(Tip(button, $"Preview from {SourceLabel(preferred)}. “Forced” means the event didn’t occur."));
         Fields.Children.Add(row);
         if (choices.Length <= 1) return;
         var more = ActionButton("Choose another move", () => OpenSources(target, choices, Inspect));
         more.Content = Glyph("ChevronRight", 11);
         more.Width = 34;
         Grid.SetColumn(more, 1);
-        row.Children.Add(Tip(more, "Choose another move to preview this reaction."));
+        row.Children.Add(Tip(more, "Preview this reaction from another move."));
     }
 
     private ReactionSource[] _sourceChoices = [];

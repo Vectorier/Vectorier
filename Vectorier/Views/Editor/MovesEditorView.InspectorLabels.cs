@@ -14,18 +14,18 @@ public partial class MovesEditorView
     private static readonly string[] MoveSubtypes = ["None", "Jump", "Slide"];
     private static readonly string[] TypeTips =
     [
-        "The usual choice for a move.",
-        "Carry speed between consecutive physics moves when Use Speed & Gravity is on.",
-        "Treat the move as a trick when a reaction starts it.",
-        "Used by DoubleJump in the template. It has no special movement rule.",
+        "Regular Moves.",
+        "When Use Speed & Gravity is on, it will preserve the speed and momentum of the Runner. Use this for In-Air Move.",
+        "Count this move as a trick when a reaction starts it.",
+        "Mark this move as a gadget, like DoubleJump.",
         "Start an arrest when a hunter catches the runner."
     ];
 
     private static readonly string[] SubtypeTips =
     [
         "Do not count this as a jump or slide.",
-        "Count the move as a jump in the game statistics.",
-        "Count the move as a slide in the game statistics."
+        "Count this move as a jump in statistics.",
+        "Count this move as a slide in statistics."
     ];
 
     // PrimitiveAnimated covers both animated and static models.
@@ -40,7 +40,7 @@ public partial class MovesEditorView
         "Binding" => "Use Speed & Gravity", "MidFrames" => "In-Between Frames", "FirstFrame" or "Start" => "Start Frame",
         "End" or "EndFrame" => "End Frame", "PivotNode" => "Pivot Node", "SubType" => "Subtype",
         "FileName" => "Animation", "Min" => "Minimum", "Max" => "Maximum", "Types" => "Collides With",
-        "SafeH" => "SafeH", "SafeV" => "SafeV", "Action" => "Actions", "NodesWI" => "Snap Nodes",
+        "SafeH" => "SafeH", "SafeV" => "SafeV", "Action" => "Allow Tutorial Area", "NodesWI" => "Snap Nodes",
         "AutoPositionDetectorH" => "DetectorH Auto Position", "AutoPositionDetectorV" => "DetectorV Auto Position",
         "LandingPositionDetectorH" => "DetectorH Landing Offset", "LandingPositionDetectorV" => "DetectorV Landing Offset",
         "PlatformAnticipationFrames" => "Look Ahead", "OnEndTrigger" => "On Area Exit",
@@ -70,86 +70,93 @@ public partial class MovesEditorView
         return EntryName(node);
     }
 
+    private static string CollisionSource(XElement node) => (string?)node.Attribute("Type") switch
+    {
+        "H" => "DetectorH",
+        "V" => "DetectorV",
+        "C" => "Runner",
+        _ => "detector"
+    };
+
     private static string Help(XElement node, string name) => name switch
     {
-        "OnEnd" => "Check reactions when the interval reaches its last frame.",
-        "Keys" => "Check reactions when the player presses the selected arrow.",
-        "OnFrame" => "Play a sound or check reactions at a specific animation frame.",
-        "OnCollision" => "Check reactions when the runner collides with a platform or model.",
-        "OnArea" => "Check reactions when the runner enters an area. Use Area Name to match a specific area.",
-        "DetectorH" or "DetectorV" => $"Check reactions when {name} touches or leaves a platform.",
-        "Width" or "Height" => $"Limit this reaction to platforms whose {name.ToLowerInvariant()} falls within the chosen range.",
-        "DeltaX" => "Measure from a platform corner to the contact point. Positive values are ahead of the corner.",
-        "DeltaY" => "Measure from a platform corner to the contact point. Positive values are below the corner.",
-        "VelosityX" => "Check the runner’s horizontal speed against the selected limits.",
-        "VelosityY" => "Check the runner’s vertical speed. Negative values mean the runner is rising.",
+        "OnEnd" => "Play Reactions when the Interval ends.",
+        "Keys" => "Play Reactions when the arrow key is pressed.",
+        "OnFrame" => "Play Reactions on this frame.",
+        "OnCollision" => "Play Reactions when the Runner hits a platform or model.",
+        "OnArea" => "Play Reactions only when the Runner is in the Area.",
+        "DetectorH" or "DetectorV" => $"Play Reactions when {name} touches or leaves a platform.",
+        "Width" or "Height" => $"Set the platform {name.ToLowerInvariant()} required for this reaction.",
+        "DeltaX" or "DeltaY" => $"Distance from the corner to where the {CollisionSource(node)} has collided.",
+        "VelosityX" => "Set the horizontal speed required for this reaction.",
+        "VelosityY" => "Set the required vertical speed.",
         "Name" when node.Name.LocalName is "EventGroup" or "ReactionGroup" => "Rename this group everywhere it is used.",
         "Name" => "Rename the move and update its reactions.",
-        "Preview from" => "Choose a previous move to replay before this animation. This only affects the preview.",
-        "FileName" => "Choose the animation the runner will use.",
-        "ID" => "Enter a move ID of 0 or higher.",
+        "Preview from" => "Preview this move after another move.",
+        "FileName" => "Choose the animation file for this move.",
+        "ID" => "Enter a move ID of 0 or higher. Use 0 for Normal Moves, and anything else for Tricks.",
         "Type" when IsEvent(node) => Number(node, name) switch
         {
-            1 => $"Check reactions when {node.Name} first touches a platform.",
-            2 => $"Check reactions when {node.Name} leaves a platform.",
-            _ => $"Check reactions both when {node.Name} touches a platform and when it leaves."
+            1 => $"Play reactions when {node.Name} first touches a platform.",
+            2 => $"Play reactions when {node.Name} leaves a platform.",
+            _ => $"Play reactions when {node.Name} touches or leaves a platform."
         },
-        "Type" when IsReaction(node.Parent!) => "Choose the platform detected by DetectorH, DetectorV or a direct collision.",
+        "Type" when IsReaction(node.Parent!) => "Choose which detector or collision to use for this condition.",
         "Type" => "Choose how the game treats this move.",
-        "SubType" => "Choose whether this move counts as a jump or a slide.",
-        "Priority" when IsReaction(node) => "When several reactions match, the highest priority wins.",
-        "Priority" => "This value belongs to the move. Set reaction priority to decide which matching reaction wins.",
-        "PivotNode" => "The point the game uses to line up the runner when the move starts.",
-        "Loop" => "Store a loop flag in the file. For repeated playback in the editor, use Loop on the timeline.",
-        "Mirror" => "Allow the move to mirror when the runner faces the other way.",
-        "Binding" => "Use speed and gravity to move the runner. Turn off to follow the animation itself.",
-        "FirstFrame" when IsReaction(node) => "Skip directly to this frame of the new move when the reaction starts.",
-        "FirstFrame" => "First frame to play. You can also set Start on the timeline.",
-        "EndFrame" => "Last frame to play. Zero uses the end of the animation.",
-        "Start" => "First frame where the events in this interval are active.",
-        "End" => "Last frame where the events in this interval are active.",
-        "MidFrames" => "Extra steps between frames. The default is 2. The game plays 0 at the same speed as 1.",
-        "Reaction" => "Choose the move that starts when this reaction wins.",
+        "SubType" => "Choose how this move counts in statistics.",
+        "Priority" when IsReaction(node) => "The highest priority wins when multiple reactions match.",
+        "Priority" => "Set move's priority.",
+        "PivotNode" => "Runner will align to this node when the move starts.",
+        "Loop" => "Mark this move to loop in the game file.",
+        "Mirror" => "Flip the move when the runner faces the other way.",
+        "Binding" => "Use Speed and Gravity for Movement.",
+        "FirstFrame" when IsReaction(node) => "Start the next move at this frame.",
+        "FirstFrame" => "Start the animation at this frame.",
+        "EndFrame" => "Stop at this frame.",
+        "Start" => "First frame when these events can occur.",
+        "End" => "Last frame when these events can occur.",
+        "MidFrames" => "Interpolation between keyframes. Use 2 if you animated the animation in 20 FPS.",
+        "Reaction" => "Choose the move this reaction starts.",
         "Reverse" => "Turn the runner around when the next move starts.",
-        "Key" => "Match this arrow while the interval is active. Left and Right swap when the runner faces left.",
-        "Frame" => "When to fire this event. Drag the diamond on the timeline to move it.",
-        "Types" => "Choose which objects the runner must collide with.",
-        "Corner" => "Use this platform corner as zero. Left and right swap when the runner faces left.",
-        "Min" => "The smallest value that passes this condition. Remove for no lower limit.",
-        "Max" => "The largest value that passes this condition. Remove for no upper limit.",
-        "Safe" => "Protect the runner from platform collisions during this interval.",
-        "SafeH" => "Ignore body collisions with the platform currently touching DetectorH. Other platforms can still cause a collision.",
-        "SafeV" => "Ignore body collisions with the platform currently touching DetectorV. Other platforms can still cause a collision.",
-        "Lock" => "Prevent the hunter from starting a catch during this interval.",
-        "Action" => "Any selected action allows tutorial prompts during this interval. Clear all to turn them off.",
-        "ConditionlessPlatformBound" => "Legacy setting. Use Follow Platform on a specific detector or collision to follow moving platforms.",
-        "Sides" => "Only accept contacts on the selected platform edges. Left and right swap when the runner faces left.",
-        "VelocityX" => "Horizontal speed. Drag the blue handle in the preview to change it.",
-        "VelocityY" => "Vertical speed. Negative values move the runner up.",
-        "Gravity" => "How much downward speed is added each frame. Drag the purple handle to adjust.",
-        "DeltaDetectorH" => "How far DetectorH extends on each side.",
-        "DeltaDetectorV" => "How far DetectorV extends above and below.",
-        "AutoPositionDetectorH" => "Any positive value places DetectorH ahead of the leading foot based on speed. Zero keeps the animated position.",
-        "AutoPositionDetectorV" => "Project DetectorV along the runner’s path and add this forward offset. Use −1 to follow the animation.",
-        "LandingPositionDetectorH" => "Offset DetectorH along the horizontal axis on landing.",
-        "LandingPositionDetectorV" => "Offset DetectorV along the vertical axis on landing.",
-        "ConditionlessPlatformBoundH" => "Follow a platform when DetectorH touches it.",
-        "ConditionlessPlatformBoundV" => "Follow a platform when DetectorV touches it.",
-        "ConditionlessPlatformBoundC" => "Follow a platform on collision.",
-        "NoPlatformBoundX" => "Ignore the platform’s horizontal motion during this interval.",
-        "NoPlatformBoundY" => "Ignore the platform’s vertical motion during this interval.",
-        "NodesWI" => "Move these nodes straight to the next pose.",
-        "SlopeH" or "SlopeV" => $"Only allow the selected slopes at Detector{name[^1]}. Uphill and downhill follow the runner’s direction.",
-        "InsideH" or "InsideV" => $"Require Detector{name[^1]} to be touching a platform or clear of all platforms when this reaction is checked. Remove to allow either.",
-        "AreaName" when node.Name == "Interval" => "Vector matches areas on reactions. Set Area Name on the reaction to restrict it to that area.",
-        "AreaName" => "Only allow this reaction while the runner is in an area with this exact name.",
-        "CornerClingH" or "CornerClingV" => $"Snap Detector{name[^1]} to this corner of the platform it touches when the reaction starts. Left and right swap when facing left.",
-        "Part" => "Skip loading this animation when the game first reads the moves file.",
-        "ItemName" => "Name of the item used by this move.",
-        "OnEndTrigger" => "Wait to start this reaction until the runner leaves the named area.",
-        "CornerCling" => "Snap DetectorV to the upper left corner of its platform at the start of the reaction. Facing left uses the upper right.",
-        "PlatformAnticipationFrames" => "How many frames ahead to look for a platform.",
-        _ => $"Edit the {name} value stored in moves.xml for {Caption(node)}."
+        "Key" => "Choose an arrow key.",
+        "Frame" => "Set the event frame or drag its diamond on the timeline.",
+        "Types" => "Choose which objects cause a collision event.",
+        "Corner" => "Measure from this corner.",
+        "Min" => "Lowest value allowed by this condition.",
+        "Max" => "Highest value allowed by this condition.",
+        "Safe" => "Player will not die from platform collision during this interval.",
+        "SafeH" => "Player will not die from platform collision, if DetectorH touches the platform.",
+        "SafeV" => "Player will not die from platform collision touching, if DetectorV touches the platform.",
+        "Lock" => "Stop the Hunter from Tasing the Runner during this Interval.",
+        "Action" => "Allow tutorial prompts to show up during this interval.",
+        "ConditionlessPlatformBound" => "Legacy option for following moving platforms.",
+        "Sides" => "Allow contact on these edges. Left and right swap when facing left.",
+        "VelocityX" => "Set the runner’s horizontal speed.",
+        "VelocityY" => "Set the runner's vertical speed.",
+        "Gravity" => "Gravity that will be applied to the Runner's Vertical Speed.",
+        "DeltaDetectorH" => "How far DetectorH extends.",
+        "DeltaDetectorV" => "How far DetectorV extends.",
+        "AutoPositionDetectorH" => "Positive values place DetectorH ahead of the foot based on speed.",
+        "AutoPositionDetectorV" => "Offset DetectorV along the runner’s path.",
+        "LandingPositionDetectorH" => "Move DetectorH left or right on landing.",
+        "LandingPositionDetectorV" => "Move DetectorV up or down on landing.",
+        "ConditionlessPlatformBoundH" => "Runner will Follow a platform when DetectorH touches it.",
+        "ConditionlessPlatformBoundV" => "Runner will Follow a platform when DetectorV touches it.",
+        "ConditionlessPlatformBoundC" => "Runner will Follow a platform on collision.",
+        "NoPlatformBoundX" => "Ignore horizontal platform motion during this interval.",
+        "NoPlatformBoundY" => "Ignore vertical platform motion during this interval.",
+        "NodesWI" => "Snap these nodes to the next pose without blending.",
+        "SlopeH" or "SlopeV" => $"Choose slopes for Detector{name[^1]} based on the runner’s direction.",
+        "InsideH" or "InsideV" => $"Choose whether Detector{name[^1]} must touch a platform for this reaction.",
+        "AreaName" when node.Name == "Interval" => "Runner must be inside this AreaName in order for reaction to play.",
+        "AreaName" => "Allow this reaction only inside an area with this exact name.",
+        "CornerClingH" or "CornerClingV" => $"Snap Detector{name[^1]} to this corner.",
+        "Part" => "Skip this animation when the moves file first loads.",
+        "ItemName" => "Name of the item used by this move or tricks.",
+        "OnEndTrigger" => "Start this reaction when the runner leaves the named area.",
+        "CornerCling" => "Snap DetectorV to the top left corner. Use this for climbing animation.",
+        "PlatformAnticipationFrames" => "How far ahead to check for platforms, in frames.",
+        _ => $"Edit {Friendly(name)} for {Caption(node)}."
     };
 
     private static T Tip<T>(T control, string text) where T : Control
@@ -169,7 +176,7 @@ public partial class MovesEditorView
         {
             index = labels.Length;
             box.Items.Add(Tip(new ComboBoxItem { Content = $"Custom ({value})", IsEnabled = false },
-                "This file uses an unrecognized value. Select a listed option to replace it."));
+                "Unknown value. Choose an option to replace it."));
         }
         box.SelectedIndex = index;
         box.SelectionChanged += (_, _) =>
