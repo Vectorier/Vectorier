@@ -161,7 +161,7 @@ public sealed partial class MovesPreview
         e.Handled = true;
     }
 
-    private static readonly Pen Trail = new(Brush.Parse("#BA1976D2"), 3, lineJoin: PenLineJoin.Round);
+    private static readonly Pen Trail = new(Brush.Parse("#BAF04E23"), 3, lineJoin: PenLineJoin.Round);
 
     private void DrawPath(DrawingContext context, MovesEditorViewModel vm)
     {
