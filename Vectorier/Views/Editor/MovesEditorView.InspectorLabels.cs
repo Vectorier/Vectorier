@@ -31,10 +31,9 @@ public partial class MovesEditorView
     private static string Friendly(string name) => name switch
     {
         "OnEnd" => "End of Interval", "OnFrame" => "At Frame", "Keys" => "Arrow Key", "OnCollision" => "Collision",
-        "DetectorH" => "Horizontal Detector", "DetectorV" => "Vertical Detector", "OnTrigger" => "Trigger", "OnArea" => "Area",
+        "OnTrigger" => "Trigger", "OnArea" => "Area",
         "VelosityX" or "VelocityX" => "Horizontal Speed", "VelosityY" or "VelocityY" => "Vertical Speed",
         "DeltaX" => "Horizontal Distance", "DeltaY" => "Vertical Distance",
-        "Up" => "↑  Up", "Down" => "↓  Down", "Right" => "→  Right", "Left" => "←  Left",
         "Binding" => "Use Speed & Gravity", "MidFrames" => "In-Between Frames", "FirstFrame" or "Start" => "Start Frame",
         "End" or "EndFrame" => "End Frame", "PivotNode" => "Pivot Node", "SubType" => "Subtype",
         "FileName" => "Animation", "Min" => "Minimum", "Max" => "Maximum", "Types" => "Collides With",
@@ -42,27 +41,27 @@ public partial class MovesEditorView
         "AutoPositionDetectorH" => "Auto Position X", "AutoPositionDetectorV" => "Auto Position Y",
         "LandingPositionDetectorH" => "Landing Offset X", "LandingPositionDetectorV" => "Landing Offset Y",
         "PlatformAnticipationFrames" => "Look Ahead",
-        "ConditionlessPlatformBoundH" => "Follow Platform on Horizontal Contact", "ConditionlessPlatformBoundV" => "Follow Platform on Vertical Contact",
+        "ConditionlessPlatformBoundH" => "Follow Platform on DetectorH Collision", "ConditionlessPlatformBoundV" => "Follow Platform on DetectorV Collision",
         "ConditionlessPlatformBoundC" => "Follow Platform on Collision",
-        "NoPlatformBoundX" => "Ignore Motion X", "NoPlatformBoundY" => "Ignore Motion Y",
+        "NoPlatformBoundX" => "Ignore Platform Motion X", "NoPlatformBoundY" => "Ignore Platform Motion Y",
         "CornerClingV" => "Vertical Corner", "CornerClingH" => "Horizontal Corner",
-        "InsideH" => "Inside Horizontal", "InsideV" => "Inside Vertical",
+        "InsideH" => "Inside DetectorH", "InsideV" => "Inside DetectorV",
         "SlopeH" => "Horizontal Slope", "SlopeV" => "Vertical Slope",
-        "DeltaDetectorH" => "Horizontal Detector", "DeltaDetectorV" => "Vertical Detector",
+        "DetectorH" or "DeltaDetectorH" => "DetectorH", "DetectorV" or "DeltaDetectorV" => "DetectorV",
         _ => Regex.Replace(name, "([a-z])([A-Z])", "$1 $2")
     };
 
     private static string Caption(XElement node)
     {
-        if (IsReaction(node)) return "Reaction → " + node.Name.LocalName;
+        if (IsReaction(node)) return node.Name.LocalName;
         if (node.Name == "Interval") return $"Interval {Number(node, "Start")}–{Number(node, "End")}";
         if (node.Name == "Keys") return Friendly((string?)node.Attribute("Key") ?? "Keys");
         if (node.Name == "OnFrame") return "Frame " + Number(node, "Frame");
         if (node.Name.LocalName is "DetectorH" or "DetectorV")
-            return Friendly(node.Name.LocalName) + (Number(node, "Type") switch { 1 => " · Contact", 2 => " · Release", _ => "" });
+            return Friendly(node.Name.LocalName) + (Number(node, "Type") switch { 1 => " · Collision", 2 => " · No Collision", _ => "" });
         if (node.Name == "OnCollision" && node.Attribute("Types") != null)
             return "Collision · " + string.Join(", ", (node.Attribute("Types")?.Value.Split('|') ?? [])
-                .Select(t => t switch { "1" => "Platform", "2" => "Primitive", "3" => "Animated", _ => t }));
+                .Select(t => t switch { "1" => "Platform", "2" => "Model", "3" => "Animated", _ => t }));
         if (IsEvent(node) || node.Parent != null && IsReaction(node.Parent)) return Friendly(node.Name.LocalName);
         return EntryName(node);
     }
@@ -98,33 +97,33 @@ public partial class MovesEditorView
         "Min" => "The smallest value that passes this condition. Remove for no lower limit.",
         "Max" => "The largest value that passes this condition. Remove for no upper limit.",
         "Safe" => "Protect the runner from platform collisions during this interval.",
-        "SafeH" => "Protect the runner at the horizontal detector.",
-        "SafeV" => "Protect the runner at the vertical detector.",
+        "SafeH" => "Protect the runner at DetectorH.",
+        "SafeV" => "Protect the runner at DetectorV.",
         "Lock" => "Prevent the hunter from starting a catch during this interval.",
         "Action" => "Allow tutorial prompts during this interval. Remove the setting to turn them off.",
         "Sides" => "Choose which sides of the obstacle can trigger this reaction.",
         "VelocityX" => "Horizontal speed. Drag the blue handle in the preview to change it.",
         "VelocityY" => "Vertical speed. Negative values move the runner up.",
         "Gravity" => "How much downward speed is added each frame. Drag the purple handle to adjust.",
-        "DeltaDetectorH" => "How far the horizontal detector extends on each side.",
-        "DeltaDetectorV" => "How far the vertical detector extends above and below.",
+        "DeltaDetectorH" => "How far DetectorH extends on each side.",
+        "DeltaDetectorV" => "How far DetectorV extends above and below.",
         "TriggerName" => "Name of the level trigger this reaction looks for.",
-        "AutoPositionDetectorH" => "Use a positive value to move the horizontal detector ahead of the leading foot.",
-        "AutoPositionDetectorV" => "Move the vertical detector ahead of the runner by this distance.",
+        "AutoPositionDetectorH" => "Use a positive value to move DetectorH ahead of the leading foot.",
+        "AutoPositionDetectorV" => "Move DetectorV ahead of the runner by this distance.",
         "LandingPositionDetectorH" => "Horizontal offset to use on landing.",
         "LandingPositionDetectorV" => "Vertical offset to use on landing.",
-        "ConditionlessPlatformBoundH" => "Follow a platform when the horizontal detector touches it, even if no reaction matches.",
-        "ConditionlessPlatformBoundV" => "Follow a platform when the vertical detector touches it, even if no reaction matches.",
+        "ConditionlessPlatformBoundH" => "Follow a platform when DetectorH touches it, even if no reaction matches.",
+        "ConditionlessPlatformBoundV" => "Follow a platform when DetectorV touches it, even if no reaction matches.",
         "ConditionlessPlatformBoundC" => "Follow a platform on collision, even if no reaction matches.",
         "NoPlatformBoundX" => "Ignore the platform’s horizontal motion during this interval.",
         "NoPlatformBoundY" => "Ignore the platform’s vertical motion during this interval.",
         "NodesWI" => "Move these nodes straight to the next pose.",
         "SlopeH" or "SlopeV" => "Choose the platform slopes where this reaction can start.",
-        "InsideH" => "Choose whether the horizontal detector must touch a platform.",
-        "InsideV" => "Choose whether the vertical detector must touch a platform.",
+        "InsideH" => "Choose whether DetectorH must touch a platform.",
+        "InsideV" => "Choose whether DetectorV must touch a platform.",
         "AreaName" => "Name of the level area that starts this reaction.",
-        "CornerClingH" => "Choose which corner the horizontal detector can hold.",
-        "CornerClingV" => "Choose which corner the vertical detector can hold.",
+        "CornerClingH" => "Choose which corner DetectorH can hold.",
+        "CornerClingV" => "Choose which corner DetectorV can hold.",
         "Part" => "Load this move as part of another animation.",
         "ItemName" => "Name of the item linked to this move.",
         "OnEndTrigger" => "Check for the end of the linked trigger.",

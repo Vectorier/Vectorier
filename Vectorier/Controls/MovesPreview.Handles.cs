@@ -77,9 +77,9 @@ public sealed partial class MovesPreview
             Grip(v + dy, Handle.Vertical, Purple);
             Grip(v - dy, Handle.Vertical, Purple, -1);
             if (h.Y >= 0 && h.Y <= Bounds.Height && h.X + Math.Abs(dx.X) >= 0 && h.X - Math.Abs(dx.X) <= Bounds.Width)
-                Tag($"Horizontal  ±{_horizontal:0.#}", h + dx + new Point(12, 4), Handle.Horizontal, Blue);
+                Tag($"DetectorH  ±{_horizontal:0.#}", h + dx + new Point(12, 4), Handle.Horizontal, Blue);
             if (v.X >= 0 && v.X <= Bounds.Width && v.Y + Math.Abs(dy.Y) >= 0 && v.Y - Math.Abs(dy.Y) <= Bounds.Height)
-                Tag($"Vertical  ±{_vertical:0.#}", v + new Point(14, -34), Handle.Vertical, Purple);
+                Tag($"DetectorV  ±{_vertical:0.#}", v + new Point(14, -34), Handle.Vertical, Purple);
             return;
         }
 
@@ -127,8 +127,6 @@ public sealed partial class MovesPreview
                 if (closest != null) return closest switch
                 {
                     "COM" => "Center of mass (COM)",
-                    "DetectorH" => "Horizontal detector (DetectorH)",
-                    "DetectorV" => "Vertical detector (DetectorV)",
                     "Camera" => "Camera tracking point",
                     _ => closest
                 };
@@ -138,8 +136,8 @@ public sealed partial class MovesPreview
         {
             Handle.Velocity => "Drag to set speed and direction.",
             Handle.Gravity => "Drag down for more gravity or up for less.",
-            Handle.Horizontal => "Drag left or right to change the horizontal detector.",
-            Handle.Vertical => "Drag up or down to change the vertical detector.",
+            Handle.Horizontal => "Drag left or right to change DetectorH.",
+            Handle.Vertical => "Drag up or down to change DetectorV.",
             _ => null
         };
     }

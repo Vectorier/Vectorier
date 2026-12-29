@@ -93,7 +93,7 @@ public sealed partial class MovesEditorViewModel
             UpdateGhost();
             if (Previewing)
             {
-                _startTick = Prediction.TickAt(Playhead);
+                _soundTick = _startTick = Prediction.TickAt(Playhead);
                 _clock.Restart();
             }
             RefreshPose();

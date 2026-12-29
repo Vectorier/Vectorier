@@ -541,6 +541,8 @@ public class ControllerAnimations
         }
     }
 
+    internal Action<string>? PreviewSound { get; set; }
+
     public void PlaySounds(List<AnimationSound> sounds)
     {
         if (sounds != null)
@@ -558,7 +560,7 @@ public class ControllerAnimations
             }
             for (int i = 0; i < sounds.Count; i++)
             {
-                sounds[i].Play((float)num);
+                sounds[i].Play((float)num, PreviewSound);
             }
         }
     }

@@ -11,9 +11,10 @@ public class AnimationSound
         _names = new List<string>(name.Split('|'));
     }
 
-    public void Play(float volume = 1f)
+    public void Play(float volume = 1f, System.Action<string>? preview = null)
     {
         var num = Random.Range(0, _names.Count);
-        SoundsManager.PlaySoundsOnce(_names[num], volume);
+        if (preview != null) preview(_names[num]);
+        else SoundsManager.PlaySoundsOnce(_names[num], volume);
     }
 }

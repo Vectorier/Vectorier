@@ -142,6 +142,20 @@ public partial class MovesEditorView : UserControl
         EventsTab.IsCheckedChanged += (_, _) => Switch("EventGroups", EventsTab);
         ReactionsTab.IsCheckedChanged += (_, _) => Switch("ReactionGroups", ReactionsTab);
         Search.TextChanged += (_, _) => { if (!_refreshing && _active && Vm.Ready) FillEntries(); };
+        Search.KeyDown += (_, e) =>
+        {
+            if (!_active || !Vm.Ready) return;
+            if (e.Key == Key.Escape) Search.Text = "";
+            else if (e.Key == Key.Enter && _entries.Length > 0)
+            {
+                _history.Clear();
+                Vm.Select(_entries[0]);
+                InspectorTab.IsChecked = true;
+                Preview.Focus();
+            }
+            else return;
+            e.Handled = true;
+        };
         Entries.SelectionChanged += (_, _) =>
         {
             if (_refreshing || Entries.SelectedIndex < 0) return;
@@ -197,7 +211,7 @@ public partial class MovesEditorView : UserControl
         double extra = Math.Max(0, Bounds.Width - 1000) / 2;
         columns[0].MaxWidth = narrow ? 0 : 300 + extra;
         columns[1].Width = new GridLength(narrow ? 0 : 4);
-        columns[4].MaxWidth = narrow ? Math.Max(265, Bounds.Width - 336) : 360 + extra;
+        columns[4].MaxWidth = narrow ? Math.Max(columns[4].MinWidth, Bounds.Width - 336) : 360 + extra;
         LibrarySplitter.IsVisible = !narrow;
         LibraryTab.IsVisible = narrow;
         if (!narrow) InspectorTab.IsChecked = true;
@@ -276,6 +290,12 @@ public partial class MovesEditorView : UserControl
         if (e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta)
         {
             if (e.Key == Key.S) { CommitField(); Vm.SaveCommand.Execute(null); }
+            else if (e.Key == Key.F)
+            {
+                if (LibraryTab.IsVisible) LibraryTab.IsChecked = true;
+                Search.Focus();
+                Search.SelectAll();
+            }
             else if (typing) return;
             else if (scene && e.Key == Key.A) Preview.SelectAllPlatforms();
             else if (scene && e.Key == Key.C) Preview.CopyPlatforms();
@@ -284,12 +304,6 @@ public partial class MovesEditorView : UserControl
             else if (e.Key == Key.Z) Vm.UndoCommand.Execute(null);
             else if (e.Key == Key.Y) Vm.RedoCommand.Execute(null);
             else if (e.Key == Key.D && Duplicate.IsEnabled) DuplicateSelected();
-            else if (e.Key == Key.F)
-            {
-                if (LibraryTab.IsVisible) LibraryTab.IsChecked = true;
-                Search.Focus();
-                Search.SelectAll();
-            }
             else return;
         }
         else if (scene && Preview.HasSelection && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift
@@ -393,6 +407,9 @@ public partial class MovesEditorView : UserControl
         var parent = Vm.Document.Root.Element(_section);
         _entries = parent?.Elements().Where(n => EntryName(n).Contains(query, StringComparison.OrdinalIgnoreCase)
             || ((string?)n.Attribute("FileName"))?.Contains(query, StringComparison.OrdinalIgnoreCase) == true).ToArray() ?? [];
+        EntryCount.Text = _entries.Length.ToString();
+        EmptyLibrary.IsVisible = _entries.Length == 0;
+        EmptyLibrary.Text = query.Length > 0 ? "No matches. Try another search." : "Select New to create the first entry.";
         Entries.ItemsSource = _entries.Select(EntryName).ToArray();
         Entries.SelectedIndex = Array.IndexOf(_entries, Vm.Entry);
         if (Entries.SelectedIndex >= 0) Entries.ScrollIntoView(Entries.SelectedIndex);
@@ -429,9 +446,10 @@ public partial class MovesEditorView : UserControl
             Up.IsEnabled = node.ElementsBeforeSelf().Any();
             Down.IsEnabled = node.ElementsAfterSelf().Any();
             Title.Text = Caption(node);
+            UpdateTitleIcon(node);
             Fields.Children.Clear();
             if (node.Parent != Vm.Document.Root) BuildInspector(node);
-            else Fields.Children.Add(new TextBlock { Text = "Use + to create the first entry." });
+            else Fields.Children.Add(new TextBlock { Text = "Select New in the library to create the first entry." });
             Timeline.UpdateTracks();
         }
         finally { _refreshing = false; }
@@ -456,12 +474,13 @@ public partial class MovesEditorView : UserControl
     {
         var parent = Vm.Document.Root.Element(_section)!;
         string kind = _section switch { "EventGroups" => "EventGroup", "ReactionGroups" => "ReactionGroup", _ => "Move" };
-        string? name = await AppServices.Dialogs.PromptAsync("New " + kind, "Name", "", text =>
+        string? name = await AppServices.Dialogs.PromptAsync("New " + Friendly(kind), "Name", "", text =>
         {
             if (string.IsNullOrWhiteSpace(text) || text.Contains('|')) return "Choose a name without |.";
             return parent.Elements().Any(n => EntryName(n) == text.Trim()) ? "Already in use." : null;
         });
         if (name == null) return;
+        InspectorTab.IsChecked = true;
         _history.Clear();
         if (kind == "Move") Vm.Add(parent, name.Trim());
         else

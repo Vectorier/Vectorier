@@ -68,10 +68,10 @@ public sealed class MovesTimeline : Control
                     ? (string?)x.Attribute("Key") ?? "Key" : x.Name.LocalName switch
                     {
                         "OnEnd" => "End", "OnTrigger" => "Trigger", "OnArea" => "Area", "OnCollision" => "Collision",
-                        "DetectorH" => "H detector", "DetectorV" => "V detector", _ => x.Name.LocalName
+                        _ => x.Name.LocalName
                     }).Distinct().ToArray();
                 string label = (string?)interval.Attribute("Groups") ?? (names.Length == 0
-                    ? interval.HasElements ? "Frame events" : $"Interval {index}" : string.Join(", ", names));
+                    ? interval.HasElements ? "Frame Events" : $"Interval {index}" : string.Join(", ", names));
                 _tracks.Add(new(interval, label, Number(interval, "Start"), Number(interval, "End")));
             }
         }
@@ -324,7 +324,9 @@ public sealed class MovesTimeline : Control
             if (EventAt(track, p.X) is { } evt)
             {
                 int frame = Number(evt, "Frame");
-                return $"Frame {frame} · Drag to move event" + (frame < track.First || frame > track.Last ? " · Outside interval" : "");
+                string sound = SoundSummary(evt);
+                string label = sound.Length > 0 ? $"Frame {frame} · {sound}" : $"Frame {frame}";
+                return label + (frame < track.First || frame > track.Last ? " · Outside interval" : "") + " · Drag to move event";
             }
             if (IntervalDrag(track, p.X) is Drag.Start or Drag.End)
             {

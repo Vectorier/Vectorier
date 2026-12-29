@@ -78,6 +78,7 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
             var fs = AppServices.FileSystem;
             _original = await fs.ReadAllBytesAsync(Path);
             Document = new MovesDocument(_original);
+            await LoadSoundsAsync();
             var folder = VPath.Combine(project.AnimationsFolder, "data");
             if (await fs.DirectoryExistsAsync(folder))
                 foreach (var file in await fs.GetFilesAsync(folder))
@@ -184,10 +185,11 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
         {
             _startFrame = Playhead < First || Playhead >= PlaybackEnd ? First : Playhead;
             _startTick = Prediction?.TickAt(_startFrame) ?? 0;
+            _soundTick = Prediction == null ? Math.Max(0, (int)_startFrame - First) : _startTick;
             _clock.Restart();
             Pose(_startFrame);
         }
-        else Pose(Playhead);
+        else { StopSounds(); Pose(Playhead); }
     }
 
     public void TickPreview()
@@ -196,6 +198,7 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
         if (Prediction is { } replay)
         {
             int tick = _startTick + (int)(_clock.Elapsed.TotalSeconds / GameplaySession.TickSeconds);
+            PlayThrough(Loop ? tick : Math.Min(tick, replay.Count - 1));
             if (tick >= replay.Count && !Loop) { Scrub(PlaybackEnd); return; }
             tick %= replay.Count;
             Pose(replay.FrameAt(tick), tick);
@@ -203,6 +206,7 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
         }
         double ticks = Math.Max(1, Number(Move, "MidFrames", 2)) + 1.0;
         double frame = _startFrame + _clock.Elapsed.TotalSeconds * 60 / ticks;
+        PlayThrough((int)(Loop ? frame : Math.Min(frame, Last)) - First);
         if (frame >= Last + 1)
         {
             if (!Loop) { Scrub(Last); return; }
@@ -519,6 +523,7 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
             await GameplaySession.LoadAsync(project, Model.Data, Document.Data);
             if (_closed) return;
             _trace = null;
+            Game.PreviewSound = name => _ = PreviewSoundAsync(name);
             SpawnRunner(Game);
             Playing = true;
             Chain = _lastMove = Game.LastSpawn!.Animation.Split('|')[0];
@@ -569,6 +574,7 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
 
     public void Stop()
     {
+        StopSounds();
         if (Previewing)
         {
             Previewing = false;

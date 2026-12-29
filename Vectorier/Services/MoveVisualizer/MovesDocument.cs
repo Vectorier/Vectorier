@@ -58,6 +58,7 @@ public sealed class MovesDocument
     {
         var before = Capture(selected);
         edit();
+        SyncSounds();
         var data = Encode();
         if (data.AsSpan().SequenceEqual(_current)) return;
         Remember(before);
@@ -98,7 +99,32 @@ public sealed class MovesDocument
 
     public static bool IsReaction(XElement node) => node.Parent?.Name.LocalName is "ReactionGroup" or "Reactions";
 
-    public static bool IsEvent(XElement node) => node.Parent?.Name.LocalName is "Interval" or "EventGroup";
+    public static bool IsEvent(XElement node) =>
+        node.Name != "Sound" && node.Parent?.Name.LocalName is "Interval" or "EventGroup";
+
+    public static string[] SoundNames(XElement sound) =>
+        ((string?)sound.Attribute("Name") ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries);
+
+    public static string SoundSummary(XElement node) =>
+        string.Join(" + ", node.Elements("Sound").Select(s => string.Join(" / ", SoundNames(s))));
+
+    // One entry per file, even when several events share a set of random variations.
+    private void SyncSounds()
+    {
+        var used = Root.Descendants("Sound").Where(s => IsEvent(s.Parent!) || s.Parent!.Name == "Interval")
+            .SelectMany(SoundNames).ToHashSet(StringComparer.Ordinal);
+        var list = Root.Element("Sounds");
+        if (list == null)
+        {
+            if (used.Count == 0) return;
+            list = new XElement("Sounds");
+            (Root.Element("EventGroups") ?? Moves).AddBeforeSelf(list);
+        }
+        foreach (var entry in list.Elements("Sound").ToArray())
+            if (!used.Remove((string?)entry.Attribute("Name") ?? "")) entry.Remove();
+        foreach (var name in used.Order(StringComparer.Ordinal))
+            list.Add(new XElement("Sound", new XAttribute("Name", name)));
+    }
 
     public IEnumerable<string> Children(XElement node)
     {

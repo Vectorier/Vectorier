@@ -47,6 +47,7 @@ public sealed class GameplaySession
     private ModelHuman? _model;
 
     internal bool IsPrediction { get; init; }
+    internal Action<string>? PreviewSound { get; set; }
     internal XElement? TriggerTemplates { get; set; }
 
     // The game is one: a level played takes it, this character is gone then.
@@ -229,6 +230,7 @@ public sealed class GameplaySession
                     nodes[i].Position(pose[i], pose[i]);
             }
             model.Position(new Vector3(spawn.Position, 0), pivot);
+            model.ControllerAnimations.PreviewSound = PreviewSound;
             model.PlayAnimation(reaction);
             model.IsEnabled = true;
 

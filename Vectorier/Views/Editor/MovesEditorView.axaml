@@ -5,6 +5,29 @@
              x:Class="Vectorier.Views.Editor.MovesEditorView"
              x:DataType="vm:MovesEditorViewModel"
              Background="{DynamicResource AppWindowBackground}">
+    <UserControl.Styles>
+        <Style Selector="RadioButton.mode">
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}" Padding="5,5" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="0,0,0,2">
+                        <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style Selector="RadioButton.mode:pointerover">
+            <Setter Property="Background" Value="{DynamicResource AppHover}"/>
+        </Style>
+        <Style Selector="RadioButton.mode:checked">
+            <Setter Property="Background" Value="{DynamicResource AppPanelBackground}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppAccent}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+    </UserControl.Styles>
     <DockPanel>
         <Menu DockPanel.Dock="Top" Background="{DynamicResource AppToolbarBackground}">
             <MenuItem Header="_File" ToolTip.Tip="Save or switch projects">
@@ -82,30 +105,45 @@
                 <ColumnDefinition Width="4"/>
                 <ColumnDefinition Width="*" MinWidth="300"/>
                 <ColumnDefinition Width="4"/>
-                <ColumnDefinition Width="330" MinWidth="265"/>
+                <ColumnDefinition Width="330" MinWidth="296"/>
             </Grid.ColumnDefinitions>
             <Border x:Name="Library" Grid.RowSpan="2" Classes="panel">
                 <DockPanel>
                     <Border DockPanel.Dock="Top" Classes="panel-header">
                         <DockPanel>
-                            <Button Classes="tool" x:Name="NewEntry" ToolTip.Tip="Create a move or group" DockPanel.Dock="Right"><PathIcon Data="{StaticResource Icon.Plus}" Width="14" Height="14"/></Button>
-                            <TextBlock Classes="header" x:Name="LibraryTitle" VerticalAlignment="Center"/>
+                            <Button Classes="tool" x:Name="NewEntry" ToolTip.Tip="Create a move or group" DockPanel.Dock="Right">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <PathIcon Data="{StaticResource Icon.Plus}" Width="12" Height="12"/>
+                                    <TextBlock Text="New"/>
+                                </StackPanel>
+                            </Button>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Classes="header" x:Name="LibraryTitle"/>
+                                <TextBlock Classes="dim" x:Name="EntryCount"/>
+                            </StackPanel>
                         </DockPanel>
                     </Border>
-                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="4,5,0,0">
-                        <RadioButton Classes="tab" x:Name="MovesTab" ToolTip.Tip="Browse moves" GroupName="Library" Content="Moves" IsChecked="True"/>
-                        <RadioButton Classes="tab" x:Name="EventsTab" GroupName="Library" Content="Events" ToolTip.Tip="Event groups"/>
-                        <RadioButton Classes="tab" x:Name="ReactionsTab" GroupName="Library" Content="Reactions" ToolTip.Tip="Reaction groups"/>
-                    </StackPanel>
-                    <c:SearchBox DockPanel.Dock="Top" x:Name="Search" ToolTip.Tip="Filter the list by name or animation (Ctrl+F)" Margin="5" PlaceholderText="Search moves"/>
-                    <ListBox x:Name="Entries" ToolTip.Tip="Select an entry to edit it" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Auto">
-                        <ListBox.Styles>
-                            <Style Selector="ListBoxItem">
-                                <Setter Property="Padding" Value="9,3"/>
-                                <Setter Property="MinHeight" Value="24"/>
-                            </Style>
-                        </ListBox.Styles>
-                    </ListBox>
+                    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,*,1.25*" Background="{DynamicResource AppPanelAltBackground}">
+                        <RadioButton Classes="mode" x:Name="MovesTab" ToolTip.Tip="Browse moves" GroupName="Library" Content="Moves" IsChecked="True"/>
+                        <RadioButton Classes="mode" Grid.Column="1" x:Name="EventsTab" GroupName="Library" Content="Events" ToolTip.Tip="Event groups"/>
+                        <RadioButton Classes="mode" Grid.Column="2" x:Name="ReactionsTab" GroupName="Library" Content="Reactions" ToolTip.Tip="Reaction groups"/>
+                    </Grid>
+                    <c:SearchBox DockPanel.Dock="Top" x:Name="Search" ToolTip.Tip="Filter by name or animation (Ctrl+F). Press Enter to open the first result." Margin="7" PlaceholderText="Search moves">
+                        <c:SearchBox.InnerLeftContent>
+                            <PathIcon Data="{StaticResource Icon.Search}" Width="12" Height="12" Margin="6,0,0,0"/>
+                        </c:SearchBox.InnerLeftContent>
+                    </c:SearchBox>
+                    <Grid>
+                        <ListBox x:Name="Entries" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource AppBorder}" ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                            <ListBox.Styles>
+                                <Style Selector="ListBoxItem">
+                                    <Setter Property="Padding" Value="10,4"/>
+                                    <Setter Property="MinHeight" Value="26"/>
+                                </Style>
+                            </ListBox.Styles>
+                        </ListBox>
+                        <TextBlock x:Name="EmptyLibrary" Classes="dim" TextWrapping="Wrap" TextAlignment="Center" Margin="12,20" VerticalAlignment="Top" IsVisible="False"/>
+                    </Grid>
                 </DockPanel>
             </Border>
             <GridSplitter ToolTip.Tip="Drag to resize the panels" Grid.Column="1" Grid.RowSpan="2" x:Name="LibrarySplitter"/>
@@ -117,14 +155,14 @@
                 </Grid.RowDefinitions>
                 <Border Classes="panel">
                     <DockPanel>
-                        <Border DockPanel.Dock="Top" Classes="panel-header">
+                        <Border DockPanel.Dock="Top" Classes="panel-header" Padding="0,0,4,0">
                             <Grid ColumnDefinitions="*,Auto">
-                                <StackPanel Orientation="Horizontal" Spacing="1" Margin="-5,0,0,0">
-                                    <RadioButton Classes="tab" GroupName="Tools" x:Name="Motion" ToolTip.Tip="Drag the blue speed and purple gravity handles" Content="Movement" IsChecked="True"/>
-                                    <RadioButton Classes="tab" GroupName="Tools" x:Name="Detectors" ToolTip.Tip="Drag a detector to change its reach" Content="Detector"/>
-                                    <RadioButton Classes="tab" GroupName="Tools" x:Name="Pose" ToolTip.Tip="Hide movement and detector handles" Content="Clean View"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <Grid ColumnDefinitions="*,*,*" Width="234" HorizontalAlignment="Left">
+                                    <RadioButton Classes="mode" GroupName="Tools" x:Name="Motion" ToolTip.Tip="Drag the blue speed and purple gravity handles" Content="Movement" IsChecked="True"/>
+                                    <RadioButton Classes="mode" GroupName="Tools" Grid.Column="1" x:Name="Detectors" ToolTip.Tip="Drag a detector to change its reach" Content="Detectors"/>
+                                    <RadioButton Classes="mode" GroupName="Tools" Grid.Column="2" x:Name="Pose" ToolTip.Tip="Hide movement and detector handles" Content="Clean View"/>
+                                </Grid>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="4,0,0,0">
                                     <Button Classes="tool" x:Name="Play" ToolTip.Tip="Run with game physics and arrow keys (F5)"><StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource Icon.RunFast}" Width="14" Height="14"/><TextBlock x:Name="PlayLabel" Text="Play with Controls" VerticalAlignment="Center"/></StackPanel></Button>
                                     <Button Classes="tool" x:Name="Stop" ToolTip.Tip="Stop gameplay (Esc)" IsVisible="{Binding Playing}"><PathIcon Data="{StaticResource Icon.Stop}" Width="14" Height="14"/></Button>
                                 </StackPanel>
@@ -147,43 +185,47 @@
                     </DockPanel>
                 </Border>
                 <GridSplitter ToolTip.Tip="Drag to resize the panels" Grid.Row="1" ResizeDirection="Rows"/>
-                <DockPanel Grid.Row="2">
-                    <DockPanel DockPanel.Dock="Top">
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="5" Margin="4,1,6,2">
-                            <TextBlock Text="Start" VerticalAlignment="Center" ToolTip.Tip="First frame of the selected move"/>
-                            <TextBox x:Name="RangeStart" Width="48" TextAlignment="Center" ToolTip.Tip="First frame to play. Press Enter to apply."/>
-                            <TextBlock Text="End" VerticalAlignment="Center" Margin="5,0,0,0" ToolTip.Tip="Last frame of the selected move"/>
-                            <TextBox x:Name="RangeEnd" Width="48" TextAlignment="Center" ToolTip.Tip="Last frame to play before looping or reacting. Press Enter to apply."/>
-                        </StackPanel>
-                        <RadioButton Classes="tab" IsChecked="True" HorizontalAlignment="Left" VerticalAlignment="Bottom" GroupName="Bottom" ToolTip.Tip="Scrub the move and drag intervals"><StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource Icon.Timeline}" Width="14" Height="14"/><TextBlock Text="Timeline"/></StackPanel></RadioButton>
+                <Border Grid.Row="2" Classes="panel">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Top" Classes="panel-header">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="5" Margin="4,3,0,3">
+                                    <TextBlock Text="Start" VerticalAlignment="Center" ToolTip.Tip="First frame of the selected move"/>
+                                    <TextBox x:Name="RangeStart" Width="48" TextAlignment="Center" ToolTip.Tip="First frame to play. Press Enter to apply."/>
+                                    <TextBlock Text="End" VerticalAlignment="Center" Margin="5,0,0,0" ToolTip.Tip="Last frame of the selected move"/>
+                                    <TextBox x:Name="RangeEnd" Width="48" TextAlignment="Center" ToolTip.Tip="Last frame to play before looping or reacting. Press Enter to apply."/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <PathIcon Data="{StaticResource Icon.Timeline}"/>
+                                    <TextBlock Classes="header" Text="Timeline"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                        <Border DockPanel.Dock="Top" Classes="toolbar">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="2*" MaxWidth="160"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Classes="tool" x:Name="Previous" ToolTip.Tip="Previous frame (Left)" ><PathIcon Data="{StaticResource Icon.StepBackward}" Width="14" Height="14"/></Button>
+                                    <Button Classes="tool" x:Name="Start" ToolTip.Tip="Play preview (Space)"><PathIcon Data="{StaticResource Icon.Play}" Width="14" Height="14"/></Button>
+                                    <Button Classes="tool" x:Name="Pause" ToolTip.Tip="Pause (Space)"><PathIcon Data="{StaticResource Icon.Pause}" Width="14" Height="14"/></Button>
+                                    <Button Classes="tool" x:Name="Step" ToolTip.Tip="Next frame (Right)" ><PathIcon Data="{StaticResource Icon.StepForward}" Width="14" Height="14"/></Button>
+                                    <ToggleButton Classes="tool" x:Name="Loop" IsChecked="True" ToolTip.Tip="Loop the animation"><PathIcon Data="{StaticResource Icon.Refresh}" Width="14" Height="14"/></ToggleButton>
+                                    <Rectangle Width="1" Margin="5,3" Fill="{DynamicResource AppBorder}"/>
+                                    <Button Classes="tool" x:Name="AddInterval" ToolTip.Tip="Add an interval at the playhead"><StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource Icon.Plus}" Width="14" Height="14"/><TextBlock x:Name="IntervalLabel" Text="Add Interval" VerticalAlignment="Center"/></StackPanel></Button>
+                                </StackPanel>
+                                <Button Grid.Column="2" Classes="tool" x:Name="Fit" Content="Fit" ToolTip.Tip="Show the whole animation on the timeline"/>
+                                <Slider Grid.Column="3" x:Name="TimelineZoom" Minimum="0" Maximum="1" SmallChange="0.05" LargeChange="0.2"
+                                        Margin="4,-10" VerticalAlignment="Center" ToolTip.Tip="Zoom the timeline around the playhead (Ctrl + wheel)"/>
+                            </Grid>
+                        </Border>
+                        <c:MovesTimeline x:Name="Timeline" Focusable="True" ClipToBounds="True"/>
                     </DockPanel>
-                    <Border Classes="panel">
-                        <DockPanel>
-                            <Border DockPanel.Dock="Top" Classes="panel-header">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="2*" MaxWidth="160"/>
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Orientation="Horizontal">
-                                        <Button Classes="tool" x:Name="Previous" ToolTip.Tip="Previous frame (Left)" ><PathIcon Data="{StaticResource Icon.StepBackward}" Width="14" Height="14"/></Button>
-                                        <Button Classes="tool" x:Name="Start" ToolTip.Tip="Play preview (Space)"><PathIcon Data="{StaticResource Icon.Play}" Width="14" Height="14"/></Button>
-                                        <Button Classes="tool" x:Name="Pause" ToolTip.Tip="Pause (Space)"><PathIcon Data="{StaticResource Icon.Pause}" Width="14" Height="14"/></Button>
-                                        <Button Classes="tool" x:Name="Step" ToolTip.Tip="Next frame (Right)" ><PathIcon Data="{StaticResource Icon.StepForward}" Width="14" Height="14"/></Button>
-                                        <ToggleButton Classes="tool" x:Name="Loop" IsChecked="True" ToolTip.Tip="Loop the animation"><PathIcon Data="{StaticResource Icon.Refresh}" Width="14" Height="14"/></ToggleButton>
-                                        <Button Classes="tool" x:Name="AddInterval" ToolTip.Tip="Add an interval at the playhead"><StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource Icon.Plus}" Width="14" Height="14"/><TextBlock x:Name="IntervalLabel" Text="Add Interval" VerticalAlignment="Center"/></StackPanel></Button>
-                                    </StackPanel>
-                                    <Button Grid.Column="2" Classes="tool" x:Name="Fit" Content="Fit" ToolTip.Tip="Show the whole animation on the timeline"/>
-                                    <Slider Grid.Column="3" x:Name="TimelineZoom" Minimum="0" Maximum="1" SmallChange="0.05" LargeChange="0.2"
-                                            Margin="4,-10" VerticalAlignment="Center" ToolTip.Tip="Zoom the timeline around the playhead (Ctrl + wheel)"/>
-                                </Grid>
-                            </Border>
-                            <c:MovesTimeline x:Name="Timeline" Focusable="True" ClipToBounds="True"/>
-                        </DockPanel>
-                    </Border>
-                </DockPanel>
+                </Border>
             </Grid>
             <GridSplitter ToolTip.Tip="Drag to resize the panels" Grid.Column="3" Grid.RowSpan="2"/>
             <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="2,2,0,0">
@@ -196,11 +238,12 @@
                         <DockPanel>
                             <Button Classes="tool" x:Name="Back" ToolTip.Tip="Go back" DockPanel.Dock="Left"><PathIcon Data="{StaticResource Icon.ArrowLeft}" Width="14" Height="14"/></Button>
                             <Button Classes="tool" x:Name="ToMove" ToolTip.Tip="Return to the preview move" DockPanel.Dock="Right"><PathIcon Data="{StaticResource Icon.RunFast}" Width="14" Height="14"/></Button>
+                            <PathIcon x:Name="TitleIcon" IsVisible="False" Margin="8,0,0,0" Foreground="{DynamicResource AppAccent}"/>
                             <TextBlock x:Name="Title" Margin="8,0,4,0" ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}" Classes="header" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                         </DockPanel>
                     </Border>
                     <ScrollViewer x:Name="Details">
-                        <StackPanel x:Name="Fields" Margin="8,6" Spacing="5"/>
+                        <StackPanel x:Name="Fields" Margin="10,8,16,10" Spacing="5"/>
                     </ScrollViewer>
                 </DockPanel>
             </Border>
