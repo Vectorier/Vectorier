@@ -68,7 +68,7 @@ public partial class MovesEditorView
 
     private static string Help(XElement node, string name) => name switch
     {
-        "Name" when node.Name.LocalName is "EventGroup" or "ReactionGroup" => "Rename this group and update its links.",
+        "Name" when node.Name.LocalName is "EventGroup" or "ReactionGroup" => "Rename this group everywhere it is used.",
         "Name" => "Rename the move and update its reactions.",
         "FileName" => "Choose the animation the runner will use.",
         "ID" => "Type the numeric ID for this move.",
@@ -125,8 +125,8 @@ public partial class MovesEditorView
         "CornerClingH" => "Choose which corner DetectorH can hold.",
         "CornerClingV" => "Choose which corner DetectorV can hold.",
         "Part" => "Load this move as part of another animation.",
-        "ItemName" => "Name of the item linked to this move.",
-        "OnEndTrigger" => "Check for the end of the linked trigger.",
+        "ItemName" => "Name of the item used by this move.",
+        "OnEndTrigger" => "Check whether the trigger has ended.",
         "CornerCling" => "Allow the runner to cling to a corner.",
         "PlatformAnticipationFrames" => "How many frames ahead to look for a platform.",
         _ => $"Set {Friendly(name)} on {Caption(node)}."

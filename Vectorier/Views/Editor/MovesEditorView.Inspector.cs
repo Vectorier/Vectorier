@@ -145,7 +145,7 @@ public partial class MovesEditorView
     }
 
     private static Button Picker(string title, IEnumerable<string> values, Action<string> choose,
-        bool friendly = false, Func<string, string>? description = null)
+        bool friendly = false, Func<string, string>? description = null, string[]? pinned = null)
     {
         var button = CommandButton(title, true);
         if (!title.StartsWith("+  ", StringComparison.Ordinal)) button.HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -157,13 +157,23 @@ public partial class MovesEditorView
             var list = new ListBox { MaxHeight = 260 };
             var empty = Note("No matches");
             var options = values.Distinct().ToArray();
+            var first = (pinned ?? []).Intersect(options).ToArray();
+            if (first.Length > 0) options = first.Concat(options.Except(first)).ToArray();
             void Filter()
             {
-                list.ItemsSource = options.Where(s => (friendly ? Friendly(s) : s)
+                var items = options.Where(s => (friendly ? Friendly(s) : s)
                     .Contains(search.Text ?? "", StringComparison.OrdinalIgnoreCase))
                     .Select(s => Tip(new ListBoxItem { Content = friendly ? Friendly(s) : s, Tag = s },
                         description?.Invoke(s) ?? (friendly ? Friendly(s) : s))).ToArray();
-                empty.IsVisible = list.ItemCount == 0;
+                int split = items.TakeWhile(item => first.Contains(item.Tag as string)).Count();
+                if (split > 0 && split < items.Length)
+                {
+                    var item = items[split];
+                    item.BorderThickness = new Thickness(0, 1, 0, 0);
+                    item.Bind(BorderBrushProperty, item.GetResourceObservable("AppBorderStrong"));
+                }
+                list.ItemsSource = items;
+                empty.IsVisible = items.Length == 0;
                 list.IsVisible = !empty.IsVisible;
             }
             Filter();
@@ -230,7 +240,7 @@ public partial class MovesEditorView
             Fields.Children.Add(path);
             Divider(0);
             if (Vm.Entry.Name.LocalName is "EventGroup" or "ReactionGroup")
-                Fields.Children.Add(Note($"Shared group · Changes apply to all {References(Vm.Entry).Length} links."));
+                Fields.Children.Add(Note(GroupUsage(Vm.Entry, References(Vm.Entry).Length)));
         }
         if (move)
         {
@@ -245,13 +255,14 @@ public partial class MovesEditorView
             Field("FirstFrame");
             Field("EndFrame");
             Field("MidFrames");
+            Divider();
             Checks("Binding");
         }
         if (group)
         {
             Field("Name");
             var links = References(node);
-            Fields.Children.Add(Note($"Shared group · {links.Length} links. Changes apply to every use."));
+            Fields.Children.Add(Note(GroupUsage(node, links.Length)));
             if (links.Length > 0)
             {
                 var targets = links.Select((x, i) => (Name: $"{i + 1}. {EntryName(x.AncestorsAndSelf().First(n => n.Parent?.Parent == Vm.Document.Root))} · {Caption(x)}", Node: x)).ToArray();
@@ -388,6 +399,13 @@ public partial class MovesEditorView
         _ => Flags.Contains(key) ? "1" : "0"
     };
 
+    private static string GroupUsage(XElement group, int count)
+    {
+        if (count == 0) return "This group is currently unused.";
+        string kind = group.Name == "EventGroup" ? "interval" : "event";
+        return count == 1 ? $"Used by one {kind}." : $"Shared group · Changes affect all {count} {kind}s.";
+    }
+
     private XElement[] References(XElement group) => Vm.Document.Root.Descendants()
         .Where(x => (x.Name == "Interval") == (group.Name == "EventGroup")
             && ((string?)x.Attribute("Groups"))?.Split('|').Contains(EntryName(group)) == true).ToArray();
@@ -409,24 +427,25 @@ public partial class MovesEditorView
         var names = ((string?)node.Attribute("Groups"))?.Split('|', StringSplitOptions.RemoveEmptyEntries) ?? [];
         var available = groups.Select(EntryName).Except(names).ToArray();
         if (names.Length == 0 && available.Length == 0) return;
-        var add = available.Length == 0 ? null : Picker("+  Link Group", available,
+        string kind = section == "EventGroups" ? "Event Group" : "Reaction Group";
+        var add = available.Length == 0 ? null : Picker("+  " + kind, available,
             name => Vm.SetValues(node, ("Groups", string.Join("|", names.Append(name)))));
-        Section(section == "EventGroups" ? "Linked Event Groups" : "Linked Reaction Groups", add);
+        Section(kind + "s", add);
         foreach (string name in names)
         {
             var group = groups.FirstOrDefault(x => EntryName(x) == name);
             var row = new DockPanel();
-            var unlink = ActionButton("Unlink", () =>
+            var unlink = ActionButton("Remove", () =>
             {
                 var rest = names.Where(s => s != name).ToArray();
                 Vm.SetValues(node, ("Groups", rest.Length == 0 ? null : string.Join("|", rest)));
             });
-            Tip(unlink, "Remove this link and keep the shared group.");
+            Tip(unlink, "Stop using this group here. The group itself is kept.");
             unlink.Classes.Add("tool");
             DockPanel.SetDock(unlink, Dock.Right);
             row.Children.Add(unlink);
-            var link = ActionButton(group == null ? "Missing · " + name : name, () => Open(group!), "Link");
-            Tip(link, "Open " + name + ". Changes affect all its links.");
+            var link = ActionButton(group == null ? "Missing · " + name : name, () => Open(group!), "Group");
+            Tip(link, "Open " + name + ". Changes apply everywhere this group is used.");
             link.IsEnabled = group != null;
             link.Classes.Add("tool");
             link.HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -627,7 +646,8 @@ public partial class MovesEditorView
             return choices;
         }
         if (name == "FileName") return Picker(value, Vm.Files, Set);
-        if (name == "PivotNode") return Picker(value, Vm.Model?.NodeNamesOrdered ?? [], Set);
+        if (name == "PivotNode")
+            return Picker(value, Vm.Model?.NodeNamesOrdered ?? [], Set, pinned: ["DetectorH", "DetectorV", "COM"]);
         if (name == "Type" && IsReaction(node.Parent!))
         {
             string[] values = ["H", "V", "C"];

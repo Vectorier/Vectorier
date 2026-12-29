@@ -26,6 +26,7 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
     public string Title => $"Moves Editor - {project.Name}";
     public Size PreferredSize => new(1360, 850);
     public bool StartMaximized => false;
+    System.Windows.Input.ICommand IScreen.WindowCloseCommand => BackCommand;
     private string Path => VPath.Combine(project.AnimationsFolder, "moves.xml");
     private readonly Dictionary<string, string> _files = new(StringComparer.OrdinalIgnoreCase);
     private byte[]? _original, _bin;

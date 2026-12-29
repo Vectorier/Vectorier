@@ -75,6 +75,7 @@ public sealed class DialogService : IDialogService
         if (topLevel is Window owner)
         {
             var window = new DialogWindow(dialog);
+            WindowPlacement.Apply(window, owner, scaleToDisplay: false);
             await window.ShowDialog(owner);
             return await dialog.Result;
         }

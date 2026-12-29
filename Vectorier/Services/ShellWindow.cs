@@ -62,6 +62,13 @@ public sealed class ShellWindow : Window
             return;
 
         e.Cancel = true;
+        if (e.CloseReason is WindowCloseReason.WindowClosing or WindowCloseReason.Undefined
+            && Screen.WindowCloseCommand is { } command)
+        {
+            if (command.CanExecute(null)) command.Execute(null);
+            return;
+        }
+
         if (await Screen.CanCloseAsync())
         {
             _allowClose = true;

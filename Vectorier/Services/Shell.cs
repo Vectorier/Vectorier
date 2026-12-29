@@ -16,6 +16,8 @@ public interface IScreen
 
     bool StartMaximized { get; }
 
+    System.Windows.Input.ICommand? WindowCloseCommand => null;
+
     /// <summary>Called before the screen is closed by the user; return false to keep it open.</summary>
     Task<bool> CanCloseAsync();
 
@@ -59,12 +61,7 @@ public sealed class DesktopShell : IShell
         var previous = _current;
         var window = new ShellWindow(screen);
 
-        if (previous != null && !screen.StartMaximized && previous.WindowState != WindowState.Maximized)
-        {
-            window.WindowStartupLocation = WindowStartupLocation.Manual;
-            var center = previous.Position + new PixelPoint((int)(previous.Bounds.Width / 2), (int)(previous.Bounds.Height / 2));
-            window.Position = center - new PixelPoint((int)(screen.PreferredSize.Width / 2), (int)(screen.PreferredSize.Height / 2));
-        }
+        WindowPlacement.Apply(window, previous, scaleToDisplay: true);
 
         _current = window;
         _lifetime.MainWindow = window;
