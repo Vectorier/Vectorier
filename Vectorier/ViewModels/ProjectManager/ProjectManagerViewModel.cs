@@ -192,6 +192,13 @@ public sealed partial class ProjectManagerViewModel : ViewModelBase, IScreen
     }
 
     [RelayCommand]
+    private async Task OpenMovesEditor()
+    {
+        if (await CanCloseAsync() && AppServices.Shell.CurrentScreen == this)
+            AppServices.Shell.Show(new MovesEditorViewModel(Project));
+    }
+
+    [RelayCommand]
     private async Task OpenEmptyEditor()
     {
         if (await CanCloseAsync() && AppServices.Shell.CurrentScreen == this)

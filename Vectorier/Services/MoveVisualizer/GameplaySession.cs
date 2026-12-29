@@ -73,7 +73,9 @@ public sealed class GameplaySession
 
     public bool IsDead => IsActive && _model!.IsDeath;
 
-    /// <summary>The move playing (null without a character).</summary>
+    public ReactionTrace? LastReaction => IsActive ? _model!.ControllerAnimations.LastReaction : null;
+    public int CurrentFrame => IsActive ? _model!.CurrentFrame : 0;
+
     public string? MoveName => IsActive && _model!.IsPlay ? _model.AnimationName : null;
 
     /// <summary>The playing move ("Run", "JumpOff"...) and its frame, or the physics after a death.</summary>
@@ -93,14 +95,14 @@ public sealed class GameplaySession
     /// Readies the game: the project's moves.xml and move .bins (parsed again only when they changed) and runner.xml.
     /// A level being played in the Game View stops.
     /// </summary>
-    public static async Task LoadAsync(ProjectInfo project, byte[] runner)
+    public static async Task LoadAsync(ProjectInfo project, byte[] runner, byte[]? draft = null)
     {
         await LoadLock.WaitAsync();
         try
         {
             IsLoading = true;
-            await GameHost.Current.PrepareMoveVisualizerAsync(project, runner);
-            if (!Animations.Animation.ContainsKey(SpawnMove))
+            await GameHost.Current.PrepareMoveVisualizerAsync(project, runner, draft);
+            if (draft == null && !Animations.Animation.ContainsKey(SpawnMove))
                 throw new System.IO.InvalidDataException(Localization.Loc.F("moves.xml has no '{0}' move (the spawn move).", SpawnMove));
         }
         finally
@@ -256,6 +258,8 @@ public sealed class GameplaySession
     }
 
     // ================= RUNNING ================= //
+
+    public void ResumeClock() => _lastTime = _clock.Elapsed.TotalSeconds;
 
     /// <summary>
     /// Runs the ticks due since the last call (the game's fixed 1/60 s steps; a long pause does not fast-forward

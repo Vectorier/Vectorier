@@ -23,9 +23,17 @@
                         Command="{Binding OpenEmptyEditorCommand}" ToolTip.Tip="{l:Tr 'New level'}">
                     <StackPanel Spacing="2">
                         <PathIcon Data="{StaticResource Icon.Pencil}" Width="18" Height="18" />
-                        <TextBlock Text="{l:Tr 'Editor'}" FontSize="11" HorizontalAlignment="Center" />
+                        <TextBlock Text="{l:Tr 'Level Editor'}" FontSize="11" HorizontalAlignment="Center" />
                     </StackPanel>
                 </Button>
+                <Button DockPanel.Dock="Bottom" Classes="tool" HorizontalAlignment="Stretch" Margin="4,2" Padding="4,6"
+                        Command="{Binding OpenMovesEditorCommand}" ToolTip.Tip="{l:Tr 'Edit moves.xml'}">
+                    <StackPanel Spacing="2">
+                        <PathIcon Data="{StaticResource Icon.Animations}" Width="18" Height="18" />
+                        <TextBlock Text="{l:Tr 'Moves Editor'}" FontSize="11" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Separator DockPanel.Dock="Bottom" Margin="8,4" />
                 <ListBox Classes="nav" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}">
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="vm:PmPageViewModel">

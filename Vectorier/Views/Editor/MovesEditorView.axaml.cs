@@ -1,0 +1,438 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Xml.Linq;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Vectorier.Controls;
+using Vectorier.Gameplay.Rl;
+using Vectorier.Services;
+using Vectorier.ViewModels.Editor;
+using static Vectorier.Services.MoveVisualizer.MovesDocument;
+
+namespace Vectorier.Views.Editor;
+
+public partial class MovesEditorView : UserControl
+{
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(16) };
+    private MovesEditorViewModel Vm => (MovesEditorViewModel)DataContext!;
+    private readonly Stack<XElement> _history = new();
+    private XElement[] _entries = [];
+    private XElement? _shown;
+    private string _section = "Moves";
+    private bool _refreshing;
+    private bool _active;
+    private Window? _window;
+
+    public MovesEditorView()
+    {
+        InitializeComponent();
+        Preview.NodeOverlay = NodeOverlay;
+        SizeChanged += (_, _) => UpdateLayoutForSize();
+        Stage.SizeChanged += (_, _) =>
+        {
+            PlayLabel.IsVisible = Stage.Bounds.Width >= 400;
+            IntervalLabel.IsVisible = Stage.Bounds.Width >= 350;
+        };
+        LibraryTab.IsCheckedChanged += (_, _) => ShowPanels();
+        Loaded += async (_, _) =>
+        {
+            _active = true;
+            _window = TopLevel.GetTopLevel(this) as Window;
+            if (_window != null) _window.Deactivated += CancelInput;
+            Vm.CommitField += CommitField;
+            Vm.Refresh += Refresh;
+            Vm.Redraw += Redraw;
+            await Vm.OpenAsync();
+        };
+        Unloaded += (_, _) =>
+        {
+            _active = false;
+            if (_window != null) _window.Deactivated -= CancelInput;
+            _window = null;
+            CancelInput(null, EventArgs.Empty);
+            _timer.Stop();
+            if (DataContext is not MovesEditorViewModel vm) return;
+            vm.CommitField -= CommitField;
+            vm.Refresh -= Refresh;
+            vm.Redraw -= Redraw;
+        };
+        _timer.Tick += (_, _) =>
+        {
+            if (Vm.Playing) Vm.Advance();
+            else Vm.TickPreview();
+        };
+        AddHandler(KeyDownEvent, KeyPressed, RoutingStrategies.Tunnel);
+        Play.Click += async (_, _) => await TestAsync();
+        Test.Click += async (_, _) => await TestAsync();
+        Pause.Click += (_, _) => Toggle();
+        Start.Click += (_, _) => Toggle();
+        TogglePlay.Click += (_, _) => Toggle();
+        Stop.Click += (_, _) => Vm.Stop();
+        EndTest.Click += (_, _) => Vm.Stop();
+        Previous.Click += (_, _) => Vm.Scrub(Vm.Frame - 1);
+        Step.Click += (_, _) => StepFrame();
+        Loop.IsCheckedChanged += (_, _) => Vm.Loop = Loop.IsChecked == true;
+        bool updatingZoom = false;
+        Timeline.ZoomChanged += () =>
+        {
+            updatingZoom = true;
+            TimelineZoom.Value = Timeline.ZoomLevel;
+            TimelineZoom.IsEnabled = Vm.LastFrame > 2;
+            updatingZoom = false;
+        };
+        TimelineZoom.ValueChanged += (_, _) =>
+        {
+            if (!updatingZoom && _active && Vm.Ready) Timeline.ZoomLevel = TimelineZoom.Value;
+        };
+        Fit.Click += (_, _) => Timeline.Zoom(0);
+        AddInterval.Click += (_, _) => { if (Vm.Move != null) Vm.Add(Vm.Move, "Interval"); };
+        Motion.IsCheckedChanged += (_, _) => ChangeTool();
+        Detectors.IsCheckedChanged += (_, _) => ChangeTool();
+        Pose.IsCheckedChanged += (_, _) => ChangeTool();
+        AddPlatform.Click += (_, _) => Preview.AddPlatform();
+        FitView.Click += (_, _) => Preview.FitView();
+        FindRunner.Click += (_, _) => Preview.FrameRunner();
+        Preview.SelectionChanged += Redraw;
+        FloorToggle.Click += (_, _) =>
+        {
+            Vm.Stop();
+            Vm.FloorEnabled = FloorToggle.IsChecked == true;
+            Redraw();
+        };
+        SpawnToggle.Click += (_, _) =>
+        {
+            Vm.Stop();
+            Preview.Deselect();
+            Vm.CustomSpawn = SpawnToggle.IsChecked == true;
+            if (Vm.CustomSpawn) Preview.RevealSpawn();
+            Redraw();
+        };
+        Nodes.IsCheckedChanged += (_, _) => SetNodes(false);
+        AddHandler(KeyUpEvent, (_, e) =>
+        {
+            if (e.Key != Key.Space || !Preview.SpacePanHeld) return;
+            Preview.SpacePanHeld = false;
+            if (!Preview.ConsumedSpacePan && !Preview.IsDragging) Toggle();
+            e.Handled = true;
+        }, RoutingStrategies.Tunnel, true);
+        MovesTab.IsCheckedChanged += (_, _) => Switch("Moves", MovesTab);
+        EventsTab.IsCheckedChanged += (_, _) => Switch("EventGroups", EventsTab);
+        ReactionsTab.IsCheckedChanged += (_, _) => Switch("ReactionGroups", ReactionsTab);
+        Search.TextChanged += (_, _) => { if (!_refreshing && _active && Vm.Ready) FillEntries(); };
+        Entries.SelectionChanged += (_, _) =>
+        {
+            if (_refreshing || Entries.SelectedIndex < 0) return;
+            _history.Clear();
+            Vm.Select(_entries[Entries.SelectedIndex]);
+        };
+        NewEntry.Click += async (_, _) => await CreateEntry();
+        Back.Click += (_, _) => NavigateBack();
+        ToMove.Click += (_, _) => { if (Vm.Move != null) Open(Vm.Move); };
+        Copy.Click += (_, _) => DuplicateSelected();
+        Duplicate.Click += (_, _) => DuplicateSelected();
+        Delete.Click += async (_, _) => await DeleteSelected();
+        Remove.Click += async (_, _) => await DeleteSelected();
+        Up.Click += (_, _) => Vm.Reorder(false);
+        Down.Click += (_, _) => Vm.Reorder(true);
+    }
+
+    private void UpdateLayoutForSize()
+    {
+        ProjectLabel.IsVisible = Bounds.Width >= 1030;
+        ReturnLabel.IsVisible = Bounds.Width >= 840;
+        HintBar.IsVisible = Bounds.Height >= 540;
+
+        // Share the side panel on small windows so the canvas stays usable.
+        bool narrow = Bounds.Width < 1000;
+        var columns = Workspace.ColumnDefinitions;
+        columns[0].MinWidth = narrow ? 0 : 225;
+        // Keep both splitters from squeezing the playback tools after a resize.
+        double extra = Math.Max(0, Bounds.Width - 1000) / 2;
+        columns[0].MaxWidth = narrow ? 0 : 300 + extra;
+        columns[1].Width = new GridLength(narrow ? 0 : 4);
+        columns[4].MaxWidth = narrow ? Math.Max(265, Bounds.Width - 336) : 360 + extra;
+        LibrarySplitter.IsVisible = !narrow;
+        LibraryTab.IsVisible = narrow;
+        if (!narrow) InspectorTab.IsChecked = true;
+        Grid.SetColumn(Library, narrow ? 4 : 0);
+        Grid.SetRow(Library, narrow ? 1 : 0);
+        Grid.SetRowSpan(Library, narrow ? 1 : 2);
+        ShowPanels();
+    }
+
+    private void ShowPanels()
+    {
+        bool browsing = LibraryTab.IsVisible && LibraryTab.IsChecked == true;
+        Library.IsVisible = !LibraryTab.IsVisible || browsing;
+        Inspector.IsVisible = !browsing;
+    }
+
+    private void CancelInput(object? sender, EventArgs e)
+    {
+        Preview.SpacePanHeld = false;
+        Preview.CancelDrag();
+    }
+
+    private void SetNodes(bool important)
+    {
+        Preview.ShowNodes = Nodes.IsChecked == true;
+        Preview.ImportantNodesOnly = important;
+        NodesLabel.Text = important ? "Key Nodes" : "Show Nodes";
+        Preview.RedrawScene();
+    }
+
+    private void DuplicateSelected()
+    {
+        if (!Vm.Ready) return;
+        if (Preview.HasSelection) Preview.DuplicatePlatform();
+        else Vm.Duplicate();
+    }
+
+    private void CommitField()
+    {
+        if (Fields.IsKeyboardFocusWithin) Preview.Focus();
+    }
+
+    private async System.Threading.Tasks.Task TestAsync()
+    {
+        if (!Vm.Ready) return;
+        CommitField();
+        Preview.Deselect();
+        await Vm.PlayAsync();
+        Preview.Focus();
+    }
+
+    private void Toggle()
+    {
+        if (!Vm.Ready) return;
+        Preview.Focus();
+        Vm.TogglePreview();
+    }
+
+    private void StepFrame()
+    {
+        if (Vm.Playing) { Vm.Paused = true; Vm.Advance(true); }
+        else Vm.Scrub(Vm.Frame + 1);
+    }
+
+    private void KeyPressed(object? sender, KeyEventArgs e)
+    {
+        if (!Vm.Ready || e.Source is not Control source) return;
+        bool typing = source is TextBox || source.FindAncestorOfType<TextBox>() != null;
+        if (Preview.IsDragging)
+        {
+            if (e.Key == Key.Escape) Preview.CancelDrag();
+            e.Handled = true;
+            return;
+        }
+        bool scene = Preview.IsKeyboardFocusWithin && !Vm.Playing;
+        if (e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta)
+        {
+            if (e.Key == Key.S) { CommitField(); Vm.SaveCommand.Execute(null); }
+            else if (typing) return;
+            else if (scene && e.Key == Key.A) Preview.SelectAllPlatforms();
+            else if (scene && e.Key == Key.C) Preview.CopyPlatforms();
+            else if (scene && e.Key == Key.V) Preview.PastePlatforms();
+            else if (scene && e.Key == Key.X) { Preview.CopyPlatforms(); Preview.RemovePlatform(); }
+            else if (e.Key == Key.Z) Vm.UndoCommand.Execute(null);
+            else if (e.Key == Key.Y) Vm.RedoCommand.Execute(null);
+            else if (e.Key == Key.D && Duplicate.IsEnabled) DuplicateSelected();
+            else if (e.Key == Key.F)
+            {
+                if (LibraryTab.IsVisible) LibraryTab.IsChecked = true;
+                Search.Focus();
+                Search.SelectAll();
+            }
+            else return;
+        }
+        else if (scene && Preview.HasSelection && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift
+            && e.Key is Key.Up or Key.Down or Key.Left or Key.Right)
+        {
+            int step = e.KeyModifiers == KeyModifiers.Shift ? 10 : 1;
+            Preview.MoveSelection(e.Key == Key.Left ? -step : e.Key == Key.Right ? step : 0,
+                e.Key == Key.Up ? -step : e.Key == Key.Down ? step : 0);
+        }
+        else if (typing || e.KeyModifiers != KeyModifiers.None || source is ComboBox) return;
+        else if (e.Key == Key.Space) Preview.SpacePanHeld = true;
+        else if (e.Key == Key.N)
+        {
+            if (Preview.ShowNodes && !Preview.ImportantNodesOnly) SetNodes(true);
+            else Nodes.IsChecked = !Preview.ShowNodes;
+        }
+        else if (e.Key == Key.F5) _ = TestAsync();
+        else if (e.Key == Key.F) Preview.FrameRunner();
+        else if (e.Key == Key.A) Preview.FitView();
+        else if (e.Key == Key.Escape) { Vm.Stop(); Preview.Deselect(); }
+        else if (e.Key == Key.Delete && Delete.IsEnabled) _ = DeleteSelected();
+        else if (e.Key == Key.Back && Back.IsEnabled) NavigateBack();
+        else if (source is Slider or ComboBox) return;
+        else if (Vm.Playing && e.Key is Key.Up or Key.Down or Key.Left or Key.Right)
+            Vm.Press(Enum.Parse<KeyboardKey>(e.Key.ToString()));
+        else if (e.Key == Key.Left) Vm.Scrub(Vm.Frame - 1);
+        else if (e.Key == Key.Right) Vm.Scrub(Vm.Frame + 1);
+        else if (e.Key == Key.Home) Vm.Scrub(Vm.First);
+        else if (e.Key == Key.End) Vm.Scrub(Vm.Last);
+        else return;
+        e.Handled = true;
+    }
+
+    private void ChangeTool()
+    {
+        if (!_active) return;
+        Preview.Deselect();
+        Preview.Tool = Detectors.IsChecked == true ? PreviewTool.Detectors : Pose.IsChecked == true ? PreviewTool.Pose : PreviewTool.Motion;
+        Vm.Stop();
+        Redraw();
+    }
+
+    private void Redraw()
+    {
+        if (!_active) return;
+        bool run = Vm.Previewing || Vm.Playing && !Vm.Paused;
+        if (run) _timer.Start();
+        else _timer.Stop();
+        Start.IsVisible = !run;
+        Pause.IsVisible = run;
+        Heading.Text = Vm.Playing ? Vm.Game.StateText : Vm.Scrubber is { SupportsRunner: false }
+            ? "No runner preview for this animation" : Vm.Move?.Name.LocalName ?? "Select a move";
+        PlayLabel.Text = Vm.Playing ? "Restart" : "Play with Controls";
+        Play.IsEnabled = Vm.CustomSpawn ? Vm.Model != null : Vm.HasPose;
+        AddPlatform.IsEnabled = !Vm.Playing;
+        Start.IsEnabled = Vm.Scrubber != null;
+        AddInterval.IsEnabled = Vm.Move != null;
+        Hint.Text = Vm.Playing ? "Arrow keys to play   ·   Space to pause   ·   Esc to return"
+            : Vm.Previewing ? "Space to pause   ·   Scroll to zoom   ·   Right-drag to pan"
+            : Preview.HasSelection ? "Drag edges to resize   ·   Arrows to move   ·   Delete to remove   ·   Esc to deselect"
+            : (Preview.Tool switch
+            {
+                PreviewTool.Motion => "Drag blue for speed or purple for gravity",
+                PreviewTool.Detectors => "Drag either end of a detector",
+                _ => "F to find the runner"
+            }) + "   ·   Right-drag to pan   ·   Scroll to zoom";
+        if (_timelineFrameCount != Vm.LastFrame)
+        {
+            _timelineFrameCount = Vm.LastFrame;
+            Timeline.UpdateTracks();
+        }
+        _bounds?.InvalidateVisual();
+        Timeline.Follow();
+        Preview.RedrawScene();
+    }
+
+    private int _timelineFrameCount = -1;
+
+    private void Switch(string section, RadioButton button)
+    {
+        if (!_active || _refreshing || button.IsChecked != true || !Vm.Ready) return;
+        _history.Clear();
+        var parent = Vm.Document.Root.Element(section)!;
+        Vm.Select(parent.Elements().FirstOrDefault() ?? parent);
+    }
+
+    private static string EntryName(XElement node) => (string?)node.Attribute("Name") ?? node.Name.LocalName;
+
+    private void FillEntries()
+    {
+        bool wasRefreshing = _refreshing;
+        _refreshing = true;
+        string query = Search.Text?.Trim() ?? "";
+        var parent = Vm.Document.Root.Element(_section);
+        _entries = parent?.Elements().Where(n => EntryName(n).Contains(query, StringComparison.OrdinalIgnoreCase)
+            || ((string?)n.Attribute("FileName"))?.Contains(query, StringComparison.OrdinalIgnoreCase) == true).ToArray() ?? [];
+        Entries.ItemsSource = _entries.Select(EntryName).ToArray();
+        Entries.SelectedIndex = Array.IndexOf(_entries, Vm.Entry);
+        if (Entries.SelectedIndex >= 0) Entries.ScrollIntoView(Entries.SelectedIndex);
+        _refreshing = wasRefreshing;
+    }
+
+    private void Refresh()
+    {
+        _refreshing = true;
+        try
+        {
+            Preview.Deselect();
+            var node = Vm.Selected;
+            var entry = Vm.Entry;
+            string section = (entry.Parent == Vm.Document.Root ? entry : entry.Parent!).Name.LocalName;
+            if (_section != section) Search.Text = "";
+            _section = section;
+            var tab = section switch { "EventGroups" => EventsTab, "ReactionGroups" => ReactionsTab, _ => MovesTab };
+            tab.IsChecked = true;
+            LibraryTitle.Text = section switch { "EventGroups" => "Event Groups", "ReactionGroups" => "Reaction Groups", _ => "Moves" };
+            Search.PlaceholderText = "Search " + LibraryTitle.Text.ToLowerInvariant();
+            FillEntries();
+            if (Entries.SelectedIndex < 0 && !string.IsNullOrEmpty(Search.Text)) { Search.Text = ""; FillEntries(); }
+            if (_shown != node)
+            {
+                Details.Offset = default;
+                _expandBounds = false;
+            }
+            _shown = node;
+            if (_history.TryPeek(out var last) && last.Document != node.Document) _history.Clear();
+            Back.IsEnabled = _history.Count > 0 || node != entry;
+            ToMove.IsVisible = Vm.Move != null && node != Vm.Move;
+            Copy.IsEnabled = Remove.IsEnabled = Duplicate.IsEnabled = Delete.IsEnabled = node.Parent != Vm.Document.Root;
+            Up.IsEnabled = node.ElementsBeforeSelf().Any();
+            Down.IsEnabled = node.ElementsAfterSelf().Any();
+            Title.Text = Caption(node);
+            Fields.Children.Clear();
+            if (node.Parent != Vm.Document.Root) BuildInspector(node);
+            else Fields.Children.Add(new TextBlock { Text = "Use + to create the first entry." });
+            Timeline.UpdateTracks();
+        }
+        finally { _refreshing = false; }
+    }
+
+    private void Open(XElement node)
+    {
+        if (node == Vm.Selected) return;
+        _history.Push(Vm.Selected);
+        Vm.Select(node);
+    }
+
+    private void NavigateBack()
+    {
+        if (_history.TryPop(out var prior) && prior.Document == Vm.Document.Root.Document)
+            Vm.Select(prior);
+        else if (Vm.Selected != Vm.Entry && Vm.Selected.Parent is { } parent)
+            Vm.Select(parent.Name == "Reactions" ? parent.Parent! : parent);
+    }
+
+    private async System.Threading.Tasks.Task CreateEntry()
+    {
+        var parent = Vm.Document.Root.Element(_section)!;
+        string kind = _section switch { "EventGroups" => "EventGroup", "ReactionGroups" => "ReactionGroup", _ => "Move" };
+        string? name = await AppServices.Dialogs.PromptAsync("New " + kind, "Name", "", text =>
+        {
+            if (string.IsNullOrWhiteSpace(text) || text.Contains('|')) return "Choose a name without |.";
+            return parent.Elements().Any(n => EntryName(n) == text.Trim()) ? "Already in use." : null;
+        });
+        if (name == null) return;
+        _history.Clear();
+        if (kind == "Move") Vm.Add(parent, name.Trim());
+        else
+        {
+            var group = new XElement(kind, new XAttribute("Name", name.Trim()));
+            Vm.Edit(() => parent.Add(group), group);
+        }
+    }
+
+    private async System.Threading.Tasks.Task DeleteSelected()
+    {
+        if (!Vm.Ready || Preview.RemovePlatform() || !Delete.IsEnabled) return;
+        var node = Vm.Selected;
+        var parent = node.Parent!;
+        if (node == Vm.Entry && !await AppServices.Dialogs.ConfirmAsync("Delete " + EntryName(node),
+            "Delete this entry? References to it will remain in place.", "Delete")) return;
+        if (parent.Name == "Reactions") parent = parent.Parent!;
+        var next = node == Vm.Entry ? node.ElementsAfterSelf().FirstOrDefault() ?? node.ElementsBeforeSelf().LastOrDefault() ?? parent : parent;
+        _history.Clear();
+        Vm.Edit(node.Remove, next);
+    }
+}

@@ -1,0 +1,180 @@
+using System;
+using System.Numerics;
+using Avalonia;
+using Avalonia.Input;
+using Avalonia.Media;
+using Vectorier.ViewModels.Editor;
+
+namespace Vectorier.Controls;
+
+public sealed partial class MovesPreview
+{
+    private double _scale = 1;
+    private Point _center = new(150, -90);
+    private Point Origin => new Rect(Bounds.Size).Center - _center * _scale;
+    private string? _framedMove;
+    private bool _manual, _wasPlaying;
+    private Size _framedSize;
+    private Point _editCenter;
+    private double _editScale;
+    private bool _editManual;
+
+    public void FitView()
+    {
+        FitCamera();
+        RedrawScene();
+    }
+
+    public void RevealSpawn()
+    {
+        if (DataContext is not MovesEditorViewModel { CustomSpawn: true } vm) return;
+        var point = Origin + vm.SpawnPosition * _scale;
+        if (!new Rect(Bounds.Size).Deflate(50 * _scale).Contains(point)) FitView();
+        else RedrawScene();
+    }
+
+    // Keep the whole X in reach after dropping it against an edge.
+    private void KeepSpawnInView(Point spawn)
+    {
+        var p = Origin + spawn * _scale;
+        double x = Math.Min(50 * _scale + 8, Bounds.Width / 2);
+        double y = Math.Min(50 * _scale + 34, Bounds.Height / 2);
+        var visible = new Point(Math.Clamp(p.X, x, Bounds.Width - x), Math.Clamp(p.Y, y, Bounds.Height - y));
+        if (visible != p) Pan(visible - p);
+    }
+
+    private void FitCamera()
+    {
+        if (DataContext is not MovesEditorViewModel vm || Bounds.Width < 30 || Bounds.Height < 30) return;
+        _manual = false;
+        _framedSize = Bounds.Size;
+        _framedMove = vm.Move?.Name.LocalName;
+        double left = -120, right = 130, top = -245, bottom = 45;
+        if (vm.Scrubber is { } clip)
+        {
+            for (int frame = vm.First; frame <= vm.Last; frame++)
+            {
+                var p = clip.Position(frame, "COM");
+                left = Math.Min(left, p.X - 140);
+                right = Math.Max(right, p.X + 140);
+                top = Math.Min(top, p.Y - 160);
+                bottom = Math.Max(bottom, p.Y + 140);
+            }
+        }
+        if (vm.CustomSpawn)
+        {
+            left = Math.Min(left, vm.SpawnPosition.X - 75);
+            right = Math.Max(right, vm.SpawnPosition.X + 75);
+            top = Math.Min(top, vm.SpawnPosition.Y - 75);
+            bottom = Math.Max(bottom, vm.SpawnPosition.Y + 75);
+        }
+        foreach (var platform in vm.Platforms)
+        {
+            left = Math.Min(left, platform.X - 45);
+            right = Math.Max(right, platform.X + platform.Width + 45);
+            top = Math.Min(top, platform.Y - 45);
+            bottom = Math.Max(bottom, platform.Y + platform.Height + 45);
+        }
+        _scale = Math.Clamp(Math.Min(Bounds.Width / (right - left), Bounds.Height / (bottom - top)), .005, 2);
+        _center = new Point((left + right) / 2, (top + bottom) / 2);
+    }
+
+    public void FrameRunner()
+    {
+        if (DataContext is not MovesEditorViewModel vm) return;
+        var model = vm.Game.Character ?? vm.Model?.Placed.Object;
+        if (model == null) return;
+        var p = model.CenterOfMassNode.Start;
+        _center = new Point(p.X, p.Y);
+        _scale = Math.Clamp(Math.Min(Bounds.Height / 360, Bounds.Width / 460), .005, 16);
+        _manual = false;
+        RedrawScene();
+    }
+
+    private void UpdateCamera(MovesEditorViewModel vm, Vector3? com)
+    {
+        if (vm.Playing != _wasPlaying)
+        {
+            _wasPlaying = vm.Playing;
+            if (vm.Playing)
+            {
+                (_editCenter, _editScale, _editManual) = (_center, _scale, _manual);
+                _manual = false;
+            }
+            else (_center, _scale, _manual) = (_editCenter, _editScale, _editManual);
+        }
+        if (!vm.Playing && vm.HasPose && (_framedMove != vm.Move?.Name.LocalName || !_manual && _framedSize != Bounds.Size))
+            FitCamera();
+
+        // Leave the camera alone until the runner reaches the edge. Panning takes over immediately.
+        if (_manual || com == null || _held != Handle.None || _gesture != Gesture.None) return;
+        var runner = Screen(com.Value);
+        double dx = Math.Min(Bounds.Width * .25, 115 * _scale);
+        double dy = Math.Min(Bounds.Height * .35, 135 * _scale);
+        _center += new Point(runner.X - Math.Clamp(runner.X, dx, Bounds.Width - dx),
+            runner.Y - Math.Clamp(runner.Y, dy, Bounds.Height - dy)) / _scale;
+    }
+
+    private bool DraggingItem => _gesture is Gesture.Move or Gesture.Resize or Gesture.Spawn or Gesture.Marquee || _held != Handle.None;
+
+    private bool _zoomUseY;
+
+    // Keep diagonal zoom drags on the same axis until the direction changes noticeably.
+    private double ZoomDistance(Point delta)
+    {
+        double x = Math.Abs(delta.X), y = Math.Abs(delta.Y);
+        if (Math.Abs(x - y) > Math.Max(x, y) * .1) _zoomUseY = y > x;
+        return Math.Sign(_zoomUseY ? -delta.Y : delta.X) * Math.Sqrt(x * x + y * y);
+    }
+
+    private void ZoomAt(Point cursor, double factor)
+    {
+        if (DraggingItem) return;
+        var anchor = World(cursor);
+        _scale = Math.Clamp(_scale * factor, .005, 16);
+        _center += anchor - World(cursor);
+        _manual = true;
+        RedrawScene();
+    }
+
+    private void Pan(Point delta)
+    {
+        _manual = true;
+        _center -= delta / _scale;
+        RedrawScene();
+    }
+
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        if (DraggingItem) { e.Handled = true; return; }
+        if (!TouchpadInput.IsPinch(e) && TouchpadInput.IsTouchpadScroll(e))
+        {
+            double speed = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 3 : 1;
+            Pan(new Point(e.Delta.X, e.Delta.Y) * (TouchpadInput.PixelsPerUnit * speed));
+        }
+        else ZoomAt(e.GetPosition(this), TouchpadInput.WheelZoomFactor(e));
+        e.Handled = true;
+    }
+
+    private static readonly Pen Trail = new(Brush.Parse("#953679BA"), 1, DashStyle.Dash);
+
+    private void DrawPath(DrawingContext context, MovesEditorViewModel vm)
+    {
+        if (vm.Scrubber is not { } clip || vm.Move == null) return;
+        bool editing = _held is Handle.Velocity or Handle.Gravity;
+        var velocity = new Vector3((float)_vx, (float)_vy, 0);
+        var pivot = (string?)vm.Move.Attribute("PivotNode") ?? "COM";
+        Point At(int i) => Screen(editing ? clip.Position(i, pivot, velocity, (float)_gravity) : clip.Position(i, pivot));
+        var previous = At(vm.First);
+        int step = Math.Max(1, (vm.Last - vm.First) / 240);
+        for (int frame = vm.First; frame < vm.Last;)
+        {
+            frame = Math.Min(vm.Last, frame + step);
+            var next = At(frame);
+            context.DrawLine(Trail, previous, next);
+            if (Math.Abs(next.X - previous.X) + Math.Abs(next.Y - previous.Y) > 5)
+                context.DrawEllipse(Trail.Brush, null, next, 2, 2);
+            previous = next;
+        }
+    }
+}

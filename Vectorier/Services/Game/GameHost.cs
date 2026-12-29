@@ -244,7 +244,7 @@ public sealed class GameHost
     /// Readies the game for the Move Visualizer's Gameplay mode: a level played in the Game View stops (the game is
     /// one), the project's moves are read and parsed (again only when they changed) and runner.xml is the model.
     /// </summary>
-    public async Task PrepareMoveVisualizerAsync(ProjectInfo project, byte[] runner)
+    public async Task PrepareMoveVisualizerAsync(ProjectInfo project, byte[] runner, byte[]? draft = null)
     {
         Stop();
         await _prepareLock.WaitAsync();
@@ -252,7 +252,7 @@ public sealed class GameHost
         {
             EnsureProject(project);
             GameFiles.Set(VPath.Combine("models", MoveVisualizerModel), runner);
-            await PrepareMovesAsync(project);
+            await PrepareMovesAsync(project, draft);
             await ParseMovesAsync();
         }
         finally
@@ -527,13 +527,13 @@ public sealed class GameHost
     private bool _projectChangedPending;
 
     /// <summary>moves.xml and its animations, read again (and parsed again) only when one of them changed.</summary>
-    private async Task<bool> PrepareMovesAsync(ProjectInfo project)
+    private async Task<bool> PrepareMovesAsync(ProjectInfo project, byte[]? draft = null)
     {
         var fs = AppServices.FileSystem;
         string movesPath = VPath.Combine(project.AnimationsFolder, "moves.xml");
-        if (!await fs.FileExistsAsync(movesPath))
+        if (draft == null && !await fs.FileExistsAsync(movesPath))
             throw new System.IO.FileNotFoundException(Localization.Loc.F("moves.xml not found: {0}", movesPath));
-        byte[] moves = await fs.ReadAllBytesAsync(movesPath);
+        byte[] moves = draft ?? await fs.ReadAllBytesAsync(movesPath);
 
         string dataFolder = VPath.Combine(project.AnimationsFolder, "data");
         var onDisk = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

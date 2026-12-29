@@ -28,6 +28,7 @@ public static class ViewRegistry
         ViewLocator.Register<CollabCodeViewModel>(() => new CollabCodeView());
         ViewLocator.Register<CollabProgressViewModel>(() => new CollabProgressView());
         ViewLocator.Register<CollabUsersViewModel>(() => new CollabUsersView());
+        ViewLocator.Register<ViewModels.Editor.MovesEditorViewModel>(() => new Editor.MovesEditorView());
         ViewLocator.Register<ProjectManagerViewModel>(() => new ProjectManager.ProjectManagerView());
         ViewLocator.Register<LevelsPageViewModel>(() => new ProjectManager.LevelsPageView());
         ViewLocator.Register<LocationsPageViewModel>(() => new ProjectManager.LocationsPageView());
