@@ -167,7 +167,9 @@
                                                         <PathIcon Data="{StaticResource Icon.Trigger}" Width="28" Height="28" Foreground="#CE7D14"
                                                                   IsVisible="{Binding Trigger, Converter={x:Static ObjectConverters.IsNotNull}}" />
                                                         <PathIcon Data="{StaticResource Icon.Area}" Width="28" Height="28" Foreground="#800000"
-                                                                  IsVisible="{Binding Area, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                                                  IsVisible="{Binding ShowAreaPlaceholder}" />
+                                                        <Image Source="{Binding TrickImage}" Stretch="Uniform" Margin="2"
+                                                               IsVisible="{Binding TrickImage, Converter={x:Static ObjectConverters.IsNotNull}}" />
                                                         <PathIcon Data="{StaticResource Icon.Model}" Width="24" Height="24" Opacity="0.35"
                                                                   IsVisible="{Binding ShowModelPlaceholder}" />
                                                     </Panel>

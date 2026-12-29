@@ -1,21 +1,15 @@
 using System;
-using System.Collections.Generic;
-using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Vectorier.Models.Scene;
-using Vectorier.Services;
 using Vectorier.Services.Assets;
-using Vectorier.Services.IO;
 
 namespace Vectorier.Controls.Scene;
 
 public partial class SceneRenderer
 {
-    private readonly Dictionary<string, Bitmap?> _trackImages = new(StringComparer.Ordinal);
-
     /// <summary>
     /// How a Trick Area looks in the game (Unity AreaElement.CreateTrickVisuals): the animated trick_idle_up at the
     /// Area's center, and the trick's TRACK_ image (icons/tricks) 23.5 units below it, scaled 0.906 × 0.914.
@@ -34,14 +28,8 @@ public partial class SceneRenderer
         }
         if (string.IsNullOrEmpty(area.ItemName))
             return animated;
-        string name = "TRACK_" + area.ItemName;
-        if (!_trackImages.TryGetValue(name, out var track))
-        {
-            _trackImages[name] = null;
-            _ = LoadTrackImageAsync(name);
-            return animated;
-        }
-        if (track != null)
+        var image = _editor.GetTrickImageAsync(area.ItemName);
+        if (image.IsCompletedSuccessfully && image.Result is { } track)
         {
             double w = track.PixelSize.Width * 0.9059364, h = track.PixelSize.Height * 0.9138624;
             var tc = new Point(center.X, center.Y + 23.5259);
@@ -50,27 +38,6 @@ public partial class SceneRenderer
             context.DrawImage(track, new Rect(0, 0, track.PixelSize.Width, track.PixelSize.Height), RectEx.Box(a, c));
         }
         return animated;
-    }
-
-    private async Task LoadTrackImageAsync(string name)
-    {
-        string folder = VPath.Combine(_editor.Project.Path, "icons", "tricks");
-        foreach (var ext in new[] { ".png", ".jpg", ".jpeg" })
-        {
-            string path = VPath.Combine(folder, name + ext);
-            try
-            {
-                if (!await AppServices.FileSystem.FileExistsAsync(path))
-                    continue;
-                _trackImages[name] = await ImageLoader.LoadAsync(AppServices.FileSystem, path);
-                RedrawRequested?.Invoke();
-            }
-            catch
-            {
-                // shown without the trick image
-            }
-            return;
-        }
     }
 
     /// <summary>The Spawn-style marker (Assets/Gizmos/mark.png) tinted, 100 level units, centered on a level point.</summary>

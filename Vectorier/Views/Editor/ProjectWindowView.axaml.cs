@@ -223,9 +223,10 @@ public partial class ProjectWindowView : UserControl, IInternalDropTarget
 
     private void OnTileAttached(object? sender, VisualTreeAttachmentEventArgs e)
     {
-        // Model previews load only when their tile becomes visible (rows are virtualized).
-        if (sender is Control { Tag: PwItem { ModelName: not null } item })
-            _vm?.RequestModelPreview(item);
+        // Only load previews for visible rows.
+        if (_vm == null || sender is not Control { Tag: PwItem item }) return;
+        if (item.ModelName != null) _vm.RequestModelPreview(item);
+        else if (item.Area != null) _ = _vm.RequestTrickPreviewAsync(item);
     }
 
     private void OnTilePressed(object? sender, PointerPressedEventArgs e)

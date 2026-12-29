@@ -36,9 +36,6 @@ public partial class SceneRenderer
     public void ReleaseBitmaps()
     {
         ForgetGhost();
-        foreach (var image in _trackImages.Values)
-            image?.Dispose();
-        _trackImages.Clear();
     }
 
     /// <summary>The placement preview changed (another asset, or it was removed): its picture is drawn again.</summary>

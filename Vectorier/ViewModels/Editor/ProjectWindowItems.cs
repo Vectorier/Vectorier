@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Vectorier.Models.Scene;
 using Vectorier.Services.Assets;
@@ -104,6 +105,12 @@ public sealed partial class PwItem : ObservableObject
 
     /// <summary>Model preview (filled lazily when the tile becomes visible).</summary>
     [ObservableProperty] private Geometry? _silhouette;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowAreaPlaceholder))]
+    private Bitmap? _trickImage;
+
+    public bool ShowAreaPlaceholder => Area != null && TrickImage == null;
 
     public bool PreviewRequested { get; set; }
 

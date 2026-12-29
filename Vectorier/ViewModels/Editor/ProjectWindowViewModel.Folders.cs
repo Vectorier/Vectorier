@@ -17,6 +17,14 @@ namespace Vectorier.ViewModels.Editor;
 
 public partial class ProjectWindowViewModel
 {
+    public async Task RequestTrickPreviewAsync(PwItem item)
+    {
+        if (item.PreviewRequested || item.Area is not { AreaType: "Trick" } area || string.IsNullOrEmpty(area.ItemName))
+            return;
+        item.PreviewRequested = true;
+        item.TrickImage = await _editor.GetTrickImageAsync(area.ItemName);
+    }
+
     /// <summary>Called when a model tile scrolls into view: validates and builds its silhouette once.</summary>
     public async void RequestModelPreview(PwItem item)
     {

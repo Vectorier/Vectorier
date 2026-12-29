@@ -456,6 +456,7 @@ public partial class EditorViewModel
         Paint.Reset();
         // This level's textures go (the next screen loads only what it draws: it has drawn nothing yet).
         Context.Textures.ReleaseLoaded();
+        ReleaseTrickImages();
         Controls.Scene.TintCache.Clear();
         // The parsed object files and the game's data go too, unless the screen after this one is an editor of
         // the same project, which uses them.
