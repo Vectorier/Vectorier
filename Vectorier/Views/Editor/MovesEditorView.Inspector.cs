@@ -339,11 +339,7 @@ public partial class MovesEditorView
         }
         if (evt)
         {
-            if (node.Name == "Keys")
-            {
-                Field("Key");
-                Field("PressType");
-            }
+            if (node.Name == "Keys") Field("Key");
             if (node.Name == "OnFrame") Field("Frame");
             if (node.Name.LocalName is "DetectorH" or "DetectorV") Field("Type");
             if (node.Name == "OnCollision") Field("Types");
@@ -435,7 +431,6 @@ public partial class MovesEditorView
             var bounds = new StackPanel { Spacing = 4 };
             if (custom)
             {
-                bounds.Children.Add(Note("Drag the corners to resize the collision box."));
                 _bounds = new Controls.IntervalBounds(Vm, node) { Height = 164, ClipToBounds = true };
                 bounds.Children.Add(_bounds);
                 bounds.Children.Add(ActionButton("Use Model Bounds", () => Vm.SetValues(node, ("LT", null), ("RB", null))));
@@ -639,12 +634,6 @@ public partial class MovesEditorView
             legacy.Children.Add(Note($"Key “{value}” has no arrow assigned."));
             return legacy;
         }
-        // AnimationEventKey only reads Key. The stock Gadgets group also stores PressType="1".
-        if (name == "PressType")
-            return Choice(attribute?.Value ?? "0", ["Default", "Legacy (1)"], 0,
-                text => Vm.SetValues(node, (name, text == "0" ? null : text)),
-                ["Save only the key. Vector uses the same input behavior for every key event.",
-                 "Keep the flag used by Gadgets in the original moves file. Vector ignores it."]);
         if (name == "Type" && node.Name.LocalName is "DetectorH" or "DetectorV")
             return Choice(attribute?.Value ?? "0", ["None", "Collision", "No Collision"], 0, Set,
                 [$"No filter. Check reactions when {node.Name} touches or leaves a platform.",

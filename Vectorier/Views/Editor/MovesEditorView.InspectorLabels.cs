@@ -111,7 +111,6 @@ public partial class MovesEditorView
         "Reaction" => "Choose the move that starts when this reaction wins.",
         "Reverse" => "Turn the runner around when the next move starts.",
         "Key" => "Match this arrow while the interval is active. Left and Right swap when the runner faces left.",
-        "PressType" => "Vector reads only the arrow key. Legacy files may also store a press type, which has no effect on input.",
         "Frame" => "When to fire this event. Drag the diamond on the timeline to move it.",
         "Types" => "Choose which objects can trigger this collision.",
         "Corner" => "Use this platform corner as zero. Left and right swap when the runner faces left.",

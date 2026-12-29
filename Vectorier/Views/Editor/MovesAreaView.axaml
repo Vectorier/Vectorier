@@ -1,0 +1,121 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:l="using:Vectorier.Services.Localization"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vectorier.ViewModels.Editor"
+             xmlns:c="using:Vectorier.Controls"
+             x:Class="Vectorier.Views.Editor.MovesAreaView"
+             x:DataType="vm:MovesAreaViewModel">
+    <UserControl.Styles>
+        <Style Selector="Grid.row">
+            <Setter Property="Margin" Value="0,2" />
+        </Style>
+        <Style Selector="Grid.row > TextBlock:nth-child(1)">
+            <Setter Property="Foreground" Value="{DynamicResource AppForegroundDim}" />
+        </Style>
+        <Style Selector="NumericUpDown">
+            <Setter Property="MinHeight" Value="24" />
+        </Style>
+        <Style Selector="Border.component">
+            <Setter Property="BorderBrush" Value="{DynamicResource AppBorder}" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+            <Setter Property="Padding" Value="0,6,0,4" />
+            <Setter Property="Margin" Value="0,6,0,0" />
+        </Style>
+        <Style Selector="TextBlock.component-title">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,0,0,4" />
+        </Style>
+    </UserControl.Styles>
+    <StackPanel>
+        <Grid Classes="row" ColumnDefinitions="90,*">
+            <TextBlock Text="{l:Tr 'Name'}" />
+            <TextBox x:Name="NameField" Grid.Column="1" Text="{Binding Name, UpdateSourceTrigger=LostFocus}"
+                     ToolTip.Tip="{l:Tr 'Name'}" />
+        </Grid>
+
+        <TextBlock Classes="section" Text="{l:Tr 'Transform'}" />
+        <Grid Classes="row" ColumnDefinitions="90,*,6,*">
+            <TextBlock Text="{l:Tr 'Position'}" />
+            <NumericUpDown Grid.Column="1" Value="{Binding PosX, Converter={x:Static c:DoubleToDecimalConverter.Instance}}"
+                           FormatString="0.###" Increment="1" ShowButtonSpinner="False" ToolTip.Tip="{l:Tr 'X'}" />
+            <NumericUpDown Grid.Column="3" Value="{Binding PosY, Converter={x:Static c:DoubleToDecimalConverter.Instance}}"
+                           FormatString="0.###" Increment="1" ShowButtonSpinner="False" ToolTip.Tip="{l:Tr 'Y (up is positive)'}" />
+        </Grid>
+        <Grid Classes="row" ColumnDefinitions="90,*" IsEnabled="False">
+            <TextBlock Text="{l:Tr 'Rotation'}" />
+            <NumericUpDown Grid.Column="1" Value="0"
+                           FormatString="0.###" Increment="1" ShowButtonSpinner="False" ToolTip.Tip="{l:Tr 'Degrees, counter-clockwise'}" />
+        </Grid>
+        <Grid Classes="row" ColumnDefinitions="90,*,6,*" IsEnabled="{Binding CanResize}">
+            <TextBlock Text="{l:Tr 'Size'}" />
+            <NumericUpDown Grid.Column="1" Value="{Binding Width, Converter={x:Static c:DoubleToDecimalConverter.Instance}}"
+                           FormatString="0.###" Increment="1" Minimum="0.001" ShowButtonSpinner="False" ToolTip.Tip="{l:Tr 'Width'}" />
+            <NumericUpDown Grid.Column="3" Value="{Binding Height, Converter={x:Static c:DoubleToDecimalConverter.Instance}}"
+                           FormatString="0.###" Increment="1" Minimum="0.001" ShowButtonSpinner="False" ToolTip.Tip="{l:Tr 'Height'}" />
+        </Grid>
+        <Grid Classes="row" ColumnDefinitions="90,*" IsEnabled="False">
+            <TextBlock Text="{l:Tr 'Layer'}" />
+            <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:InspectorViewModel.LayerNames}"
+                      SelectedItem="{Binding Layer, Mode=OneWay}" ToolTip.Tip="{l:Tr 'Parallax layer&#10;Children use their parent\'s layer'}" />
+        </Grid>
+        <Grid Classes="row" ColumnDefinitions="90,*" IsEnabled="False">
+            <TextBlock Text="{l:Tr 'Order in Layer'}" />
+            <NumericUpDown Grid.Column="1" Value="{Binding Order, Mode=OneWay, Converter={x:Static c:IntToDecimalConverter.Instance}}"
+                           FormatString="0" Increment="1" ToolTip.Tip="{l:Tr 'Order in the layer&#10;Higher number stays on top'}" />
+        </Grid>
+        <Grid Classes="row" ColumnDefinitions="90,*">
+            <TextBlock Text="{l:Tr 'Game Mode'}" />
+            <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:InspectorViewModel.SelectionModes}"
+                      SelectedItem="{Binding Selection}" ToolTip.Tip="{l:Tr 'Which game mode it appears in'}" />
+        </Grid>
+        <Border Classes="component">
+            <StackPanel>
+                <TextBlock Classes="component-title" Text="{l:Tr 'Area'}" />
+                <Grid Classes="row" ColumnDefinitions="90,*">
+                    <TextBlock Text="{l:Tr 'Type'}" />
+                    <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:InspectorViewModel.AreaTypes}" SelectedItem="{Binding AreaType}" />
+                </Grid>
+                <Grid Classes="row" ColumnDefinitions="90,*" IsVisible="{Binding AreaType, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Catch}">
+                    <TextBlock Text="{l:Tr 'Distance'}" />
+                    <NumericUpDown Grid.Column="1" Value="{Binding Distance, Converter={x:Static c:IntToDecimalConverter.Instance}}" FormatString="0" />
+                </Grid>
+                <Grid Classes="row" ColumnDefinitions="90,*" IsVisible="{Binding IsTrickArea}">
+                    <Button Classes="tool" Width="82" Height="82" HorizontalAlignment="Left" Padding="2"
+                            Command="{Binding SelectTrickCommand}" ToolTip.Tip="{l:Tr 'Pick a trick from the project'}">
+                        <Panel>
+                            <Image Source="{Binding TrickImage}" Stretch="Uniform" />
+                            <TextBlock Classes="dim" Text="{l:Tr 'No Image'}" FontSize="11" HorizontalAlignment="Center"
+                                       IsVisible="{Binding TrickImage, Converter={x:Static ObjectConverters.IsNull}}" />
+                        </Panel>
+                    </Button>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="{l:Tr 'Trick'}" Classes="dim" />
+                            <Button Grid.Column="1" Classes="tool" Content="{l:Tr 'Select…'}" Command="{Binding SelectTrickCommand}" ToolTip.Tip="{l:Tr 'Pick a trick from the project'}" />
+                        </Grid>
+                        <TextBox Text="{Binding ItemName, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="{l:Tr 'Trick name (TRICK_...)'}" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                            <TextBlock Text="{l:Tr 'Score'}" Classes="dim" />
+                            <NumericUpDown Grid.Column="1" Value="{Binding AreaScore, Converter={x:Static c:IntToDecimalConverter.Instance}}" FormatString="0" />
+                        </Grid>
+                    </StackPanel>
+                </Grid>
+                <Button HorizontalAlignment="Stretch" Margin="0,6,0,0" Height="32" Command="{Binding PreviewMoveCommand}"
+                        IsVisible="{Binding AreaType, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Trick}">
+                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                        <PathIcon Data="{StaticResource Icon.Play}" />
+                        <TextBlock Text="{l:Tr 'Preview Animation'}" />
+                    </StackPanel>
+                </Button>
+                <Grid Classes="row" ColumnDefinitions="90,*" IsVisible="{Binding AreaType, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Help}">
+                    <TextBlock Text="{l:Tr 'Key'}" />
+                    <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:InspectorViewModel.HelpKeys}" SelectedItem="{Binding Key}" />
+                </Grid>
+                <Grid Classes="row" ColumnDefinitions="90,*" IsVisible="{Binding AreaType, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Help}">
+                    <TextBlock Text="{l:Tr 'Description'}" />
+                    <TextBox Grid.Column="1" Text="{Binding Description, UpdateSourceTrigger=LostFocus}" />
+                </Grid>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

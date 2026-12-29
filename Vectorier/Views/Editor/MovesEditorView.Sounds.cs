@@ -21,9 +21,6 @@ public partial class MovesEditorView
             node.Add(new XElement("Sound", new XAttribute("Name", name), new XAttribute("Type", 1)))));
         add.IsEnabled = Vm.Sounds.Count > 0;
         Section("Sounds", frame ? Tip(add, "Play a sound at this frame.") : null);
-        if (!frame) Fields.Children.Add(Note("Vector only plays sounds on frame events. These entries are kept for compatibility."));
-        if (Vm.Sounds.Count == 0) Fields.Children.Add(Note("Add WAV, MP3 or OGG files to the project’s sounds folder and reopen the editor."));
-        if (frame && sounds.Length > 1) Fields.Children.Add(Note("These sounds play together."));
 
         for (int i = 0; i < sounds.Length; ++i)
         {
@@ -72,7 +69,7 @@ public partial class MovesEditorView
                 row.Children.Add(Tip(remove, "Remove " + (name.Length == 0 ? "sound" : name)));
                 Fields.Children.Add(row);
                 if (!play.IsEnabled)
-                    Fields.Children.Add(Note(Vm.Sounds.Contains(name) ? "Only WAV files can be previewed here." : "Missing from the project’s sounds folder."));
+                    ToolTip.SetTip(play, Vm.Sounds.Contains(name) ? "Only WAV files can be previewed here." : "Missing from the project’s sounds folder.");
             }
         }
     }

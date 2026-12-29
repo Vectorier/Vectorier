@@ -16,6 +16,7 @@ public sealed partial class MovesPreview
 {
     private readonly HashSet<SceneElement> _selection = new();
     private readonly Dictionary<SceneElement, Rect> _starts = new();
+    private readonly SceneRenderer.Labels _labels = new();
     private readonly PlatformElement _floorView = new();
     private SceneElement[] _clipboard = [];
     private Rect _original;
@@ -67,7 +68,7 @@ public sealed partial class MovesPreview
         {
             var box = MovesPlatformRenderer.Draw(context, platform, Origin, _scale, !vm.Playing && _selection.Contains(platform));
             if (platform is AreaElement area && new Rect(Bounds.Size).Intersects(box))
-                DrawLabel(context, area.DisplayName, box);
+                _labels.DrawArea(context, area, box);
         }
 
         if (HasSelection && !vm.Playing && _selection.All(p => p.CanResize))

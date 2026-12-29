@@ -391,7 +391,7 @@ public partial class MovesEditorView : UserControl
         AddInterval.IsEnabled = Vm.Move != null;
         Hint.Text = Vm.Playing ? "Arrow keys to play   ·   Space to pause   ·   Esc to return"
             : Vm.Previewing ? "Space to pause   ·   Scroll to Zoom   ·   Right-Drag to Pan"
-            : Preview.EditingCondition ? "Drag Min or Max to Set Limits   ·   Scroll to Zoom   ·   Right-Drag to Pan"
+            : Preview.EditingCondition ? "Scroll to Zoom   ·   Right-Drag to Pan"
             : Preview.SelectedArea is { IsTrick: true } ? "Trick Area   ·   Fixed Size 150 × 200   ·   Arrows to Move   ·   Esc to Deselect"
             : Preview.HasSelection ? "Drag edges to resize   ·   Arrows to move   ·   Delete to remove   ·   Esc to deselect"
             : Vm.PreviewName != Vm.Move?.Name.LocalName ? "Reviewing a reaction   ·   Home to return to the start   ·   Space to play"
@@ -485,6 +485,7 @@ public partial class MovesEditorView : UserControl
             Up.IsEnabled = node.Parent != Vm.Document.Root && node.ElementsBeforeSelf().Any();
             Down.IsEnabled = node.Parent != Vm.Document.Root && node.ElementsAfterSelf().Any();
             Title.Text = Caption(node);
+            ToolTip.SetTip(Title, Title.Text);
             UpdateTitleIcon(node);
             Fields.Children.Clear();
             if (_shownArea != null) InspectArea(_shownArea);

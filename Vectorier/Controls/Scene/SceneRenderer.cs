@@ -54,7 +54,7 @@ public sealed partial class SceneRenderer
     // Reused every frame (no per-frame allocations while panning or dragging).
     private readonly List<RenderItem> _candidates = new();
     private Matrix[] _matrices = Array.Empty<Matrix>();
-    private readonly Dictionary<(string Text, double Size, Color Color, double Width, bool Bold), LabelText> _texts = new();
+    private readonly Labels _labels = new();
     private readonly Dictionary<string, (Geometry? Geometry, Rect Bounds, bool Loaded, bool HasPivot)> _models = new(StringComparer.OrdinalIgnoreCase);
     private bool _needsRebuild = true;
     private int _stamp;

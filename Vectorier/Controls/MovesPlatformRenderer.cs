@@ -28,7 +28,7 @@ public partial class SceneRenderer
     internal static Rect DrawMovePlatform(DrawingContext context, SceneElement platform, Matrix matrix, bool selected)
     {
         var bounds = ScreenRect(platform, platform.ParentWorldPosition, matrix);
-        if (platform is AreaElement) DrawBox(context, bounds, AreaFill, AreaOutline);
+        if (platform is AreaElement) DrawBox(context, bounds, AreaFill, EditorPreferences.ShowOutline ? AreaOutline : null);
         else DrawBox(context, bounds, CollisionFill, EditorPreferences.ShowPlatformOutline ? CollisionOutline : null);
         if (selected)
         {

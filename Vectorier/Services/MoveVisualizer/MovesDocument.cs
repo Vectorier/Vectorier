@@ -40,6 +40,7 @@ public sealed class MovesDocument
         if (Root.Element("Moves") == null)
             throw new InvalidDataException("Missing <Moves> in moves.xml.");
         _saved = Encode();
+        Root.Descendants("Keys").Attributes("PressType").Remove();
         foreach (var legacy in Root.Descendants().Attributes("TriggerName").ToList())
         {
             var owner = legacy.Parent!;

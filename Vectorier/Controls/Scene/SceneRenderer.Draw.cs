@@ -388,12 +388,7 @@ public partial class SceneRenderer
                     var r = ScreenRect(e, o, m);
                     DrawBox(context, r, AreaFill, EditorPreferences.ShowOutline ? AreaOutline : null);
                     bool animatedTrick = area.AreaType == "Trick" && DrawTrickVisuals(context, area, o, m, seconds);
-                    if (EditorPreferences.ShowAreaText)
-                    {
-                        string text = !EditorPreferences.ShowAreaType ? area.Name
-                            : area.AreaType == "Trick" && !string.IsNullOrEmpty(area.ItemName) ? $"{area.Name} [Trick: {area.ItemName}]" : $"{area.Name} [{area.AreaType}]";
-                        DrawLabel(context, text, r, 11, LabelColor, wrap: true);
-                    }
+                    _labels.DrawArea(context, area, r);
                     return animatedTrick;
                 }
             case TriggerElement trigger:
@@ -401,7 +396,7 @@ public partial class SceneRenderer
                     var r = ScreenRect(e, o, m);
                     DrawBox(context, r, TriggerFill, EditorPreferences.ShowOutline ? TriggerOutline : null);
                     if (EditorPreferences.ShowTriggerText)
-                        DrawLabel(context, trigger.Name, r, 11, LabelColor, wrap: true);
+                        _labels.DrawLabel(context, trigger.Name, r, 11, LabelColor, wrap: true);
                     return false;
                 }
             case CommentElement comment:
@@ -410,7 +405,7 @@ public partial class SceneRenderer
                     DrawBox(context, bounds.TransformToAABB(m), CommentFill, CommentOutline);
                     // Lay out the text in level units so it zooms with the box.
                     using (context.PushTransform(m))
-                        DrawLabel(context, comment.Name, bounds, 24 * comment.TextSize, comment.TextColor, wrap: true, bold: comment.Bold);
+                        _labels.DrawLabel(context, comment.Name, bounds, 24 * comment.TextSize, comment.TextColor, wrap: true, bold: comment.Bold);
                     return false;
                 }
             case BuildingMarkerElement marker:
@@ -418,7 +413,7 @@ public partial class SceneRenderer
                     var center = new Point(o.X + marker.X, o.Y + marker.Y);
                     DrawMarker(context, m, center, marker.IsIn ? Colors.LimeGreen : Colors.Red);
                     var r = ScreenRect(e, o, m);
-                    DrawCaption(context, marker.IsIn ? Loc.T("In") : Loc.T("Out"), new Point(r.Center.X, r.Bottom + 2), marker.IsIn ? Colors.DarkGreen : Colors.DarkRed);
+                    _labels.DrawCaption(context, marker.IsIn ? Loc.T("In") : Loc.T("Out"), new Point(r.Center.X, r.Bottom + 2), marker.IsIn ? Colors.DarkGreen : Colors.DarkRed);
                     return false;
                 }
             case SpawnElement spawn:
@@ -436,7 +431,7 @@ public partial class SceneRenderer
                         context.DrawLine(redPen, r.TopLeft, r.BottomRight);
                         context.DrawLine(redPen, r.TopRight, r.BottomLeft);
                     }
-                    DrawCaption(context, spawn.Name, new Point(r.Center.X, r.Bottom + 2), Colors.DarkRed);
+                    _labels.DrawCaption(context, spawn.Name, new Point(r.Center.X, r.Bottom + 2), Colors.DarkRed);
                     return false;
                 }
             case ItemElement it:
@@ -464,7 +459,7 @@ public partial class SceneRenderer
                     var sc = center.Transform(m);
                     DrawCameraIcon(context, sc);
                     string mode = camera.Selection switch { ModeSelection.CommonMode => Loc.T("Camera (Common)"), ModeSelection.HunterMode => Loc.T("Camera (Hunter)"), _ => Loc.T("Camera") };
-                    DrawCaption(context, mode, new Point(sc.X, sc.Y + 14), CameraIconBrush.Color);
+                    _labels.DrawCaption(context, mode, new Point(sc.X, sc.Y + 14), CameraIconBrush.Color);
                     return false;
                 }
         }
@@ -560,53 +555,68 @@ public partial class SceneRenderer
         }
     }
 
-    private LabelText GetText(string text, double size, Color color, double maxWidth, bool bold = false)
+    internal sealed class Labels
     {
-        var key = (text, size, color, Math.Round(maxWidth), bold);
-        if (_texts.TryGetValue(key, out var label))
+        private readonly Dictionary<(string Text, double Size, Color Color, double Width, bool Bold), LabelText> _texts = new();
+
+        public void DrawArea(DrawingContext context, AreaElement area, Rect r)
+        {
+            if (EditorPreferences.ShowAreaText)
+            {
+                string text = !EditorPreferences.ShowAreaType ? area.Name
+                    : area.AreaType == "Trick" && !string.IsNullOrEmpty(area.ItemName) ? $"{area.Name} [Trick: {area.ItemName}]" : $"{area.Name} [{area.AreaType}]";
+                DrawLabel(context, text, r, 11, LabelColor, wrap: true);
+            }
+        }
+
+        private LabelText GetText(string text, double size, Color color, double maxWidth, bool bold = false)
+        {
+            var key = (text, size, color, Math.Round(maxWidth), bold);
+            if (_texts.TryGetValue(key, out var label))
+                return label;
+            if (_texts.Count > 4000)
+                _texts.Clear();
+            var typeface = bold ? BoldLabelTypeface : LabelTypeface;
+            var formatted = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, size, new SolidColorBrush(color));
+            if (maxWidth > 0)
+                formatted.MaxTextWidth = maxWidth;
+            label = new LabelText(formatted);
+            _texts[key] = label;
             return label;
-        if (_texts.Count > 4000)
-            _texts.Clear();
-        var typeface = bold ? BoldLabelTypeface : LabelTypeface;
-        var formatted = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, size, new SolidColorBrush(color));
-        if (maxWidth > 0)
-            formatted.MaxTextWidth = maxWidth;
-        label = new LabelText(formatted);
-        _texts[key] = label;
-        return label;
-    }
+        }
 
-    private void DrawLabel(DrawingContext context, string? text, Rect r, double size, Color color, bool wrap = false, bool bold = false)
-    {
-        if (string.IsNullOrEmpty(text) || !(size >= 0.01) || r.Width < 14 || r.Height < 10)
-            return;
-        const double pad = 3;
-        var inner = r.Deflate(pad);
-        if (inner.Width <= 0 || inner.Height <= 0)
-            return;
-        // Avalonia rejects font sizes above this limit.
-        const double maxFontSize = 35791;
-        // Wrapping widths are quantized so zooming does not lay the text out again every frame.
-        var ft = GetText(text, Math.Min(size, maxFontSize), color, wrap ? Math.Max(8, Math.Floor(inner.Width / 6) * 6) : 0, bold);
+        public void DrawLabel(DrawingContext context, string? text, Rect r, double size, Color color, bool wrap = false, bool bold = false)
+        {
+            if (string.IsNullOrEmpty(text) || !(size >= 0.01) || r.Width < 14 || r.Height < 10)
+                return;
+            const double pad = 3;
+            var inner = r.Deflate(pad);
+            if (inner.Width <= 0 || inner.Height <= 0)
+                return;
+            // Avalonia rejects font sizes above this limit.
+            const double maxFontSize = 35791;
+            // Wrapping widths are quantized so zooming does not lay the text out again every frame.
+            var ft = GetText(text, Math.Min(size, maxFontSize), color, wrap ? Math.Max(8, Math.Floor(inner.Width / 6) * 6) : 0, bold);
 
-        var anchor = EditorPreferences.TextAnchor;
-        int col = (int)anchor % 3, row = (int)anchor / 3;
-        double x = col switch { 0 => inner.X, 1 => inner.X + (inner.Width - ft.Width) / 2, _ => inner.Right - ft.Width };
-        double y = row switch { 0 => inner.Y, 1 => inner.Y + (inner.Height - ft.Height) / 2, _ => inner.Bottom - ft.Height };
-        if (ft.Width > inner.Width) x = inner.X;
-        using (context.PushClip(inner))
-            ft.Draw(context, new Point(x, y));
-    }
+            var anchor = EditorPreferences.TextAnchor;
+            int col = (int)anchor % 3, row = (int)anchor / 3;
+            double x = col switch { 0 => inner.X, 1 => inner.X + (inner.Width - ft.Width) / 2, _ => inner.Right - ft.Width };
+            double y = row switch { 0 => inner.Y, 1 => inner.Y + (inner.Height - ft.Height) / 2, _ => inner.Bottom - ft.Height };
+            if (ft.Width > inner.Width) x = inner.X;
+            using (context.PushClip(inner))
+                ft.Draw(context, new Point(x, y));
+        }
 
-    private void DrawCaption(DrawingContext context, string? text, Point topCenter, Color color)
-    {
-        if (string.IsNullOrEmpty(text))
-            return;
-        var ft = GetText(text, 10, color, 0);
-        // Captions stay inside the decoration margin used for culling.
-        double width = Math.Min(ft.Width, DecorationMarginPixels * 1.8);
-        var area = new Rect(topCenter.X - width / 2, topCenter.Y, width, ft.Height);
-        using (context.PushClip(area.Inflate(1)))
-            ft.Draw(context, area.TopLeft);
+        public void DrawCaption(DrawingContext context, string? text, Point topCenter, Color color)
+        {
+            if (string.IsNullOrEmpty(text))
+                return;
+            var ft = GetText(text, 10, color, 0);
+            // Captions stay inside the decoration margin used for culling.
+            double width = Math.Min(ft.Width, DecorationMarginPixels * 1.8);
+            var area = new Rect(topCenter.X - width / 2, topCenter.Y, width, ft.Height);
+            using (context.PushClip(area.Inflate(1)))
+                ft.Draw(context, area.TopLeft);
+        }
     }
 }

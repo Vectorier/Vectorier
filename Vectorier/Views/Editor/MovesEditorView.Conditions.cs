@@ -28,15 +28,14 @@ public partial class MovesEditorView
 
     private void ConditionPrompt(Button? add)
     {
-        if (add != null) add.IsEnabled = Preview.HasConditionPlatform;
-        if (Preview.HasConditionPlatform)
+        if (add != null)
         {
-            Fields.Children.Add(Note("All conditions must pass. Open one to adjust its limits in the scene."));
-            return;
+            add.IsEnabled = Preview.HasConditionPlatform;
+            if (!add.IsEnabled) ToolTip.SetTip(add, "Select one platform to edit conditions.");
         }
-        Fields.Children.Add(Note("Select one platform in the scene to edit conditions. Areas and the baseplate can’t be used."));
+        if (Preview.HasConditionPlatform) return;
         Fields.Children.Add(Tip(ActionButton("+  Add Platform", Preview.AddPlatform),
-            "Create and select a platform for measuring reaction conditions."));
+            "Select one platform to edit conditions, or add one here."));
     }
 
     private void ConditionLink(XElement node)
@@ -78,9 +77,7 @@ public partial class MovesEditorView
             return;
         }
         if (Vm.Previewing) Vm.Stop();
-        Fields.Children.Add(Note(Help(node, node.Name.LocalName)));
-        if (node.Name.LocalName is "VelosityX" or "VelosityY")
-            Fields.Children.Add(Note("The blue dot shows the runner’s signed speed at this frame. The selected contact must also occur for the reaction to start."));
+        ToolTip.SetTip(Title, Help(node, node.Name.LocalName));
         field("Type");
         if (node.Name.LocalName is "DeltaX" or "DeltaY")
         {
@@ -105,12 +102,10 @@ public partial class MovesEditorView
                 corners.Children.Add(Tip(button, $"Measure from the {names[i].ToLowerInvariant()} corner. Left and right swap when facing left."));
             }
             Fields.Children.Add(Row(node, "Corner", corners));
-            if (selected is < 0 or > 3) Fields.Children.Add(Note("Choose a corner to set the origin. The guide uses top left until then."));
         }
 
         Section("Limits", Tip(ActionButton("Fit Limits", () => { Vm.Stop(); Preview.FrameCondition(); }),
             "Center the selected platform and both limits in the scene."));
-        Fields.Children.Add(Note("Drag Min or Max in the scene, or type an exact value. Both endpoints count."));
         foreach (string key in new[] { "Min", "Max" })
         {
             if (node.Attribute(key) is not { } attribute)

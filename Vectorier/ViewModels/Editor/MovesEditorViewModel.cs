@@ -22,6 +22,7 @@ namespace Vectorier.ViewModels.Editor;
 
 public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewModelBase, IScreen
 {
+    internal ProjectInfo Project => project;
     public string ProjectName => project.Name;
     public string Title => $"Moves Editor - {project.Name}";
     public Size PreferredSize => new(1360, 850);
@@ -32,6 +33,7 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
     private byte[]? _original, _bin;
     private string? _file;
     private int _request;
+    private Task _poseLoad = Task.CompletedTask;
     private bool _closed;
 
     public MovesDocument Document { get; private set; } = null!;
@@ -107,7 +109,7 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
         if (previous != _testMove || file != _file || _poseMove != Move)
         {
             Stop();
-            _ = LoadPoseAsync(file, previous == _testMove && file == _file ? Frame : null);
+            _poseLoad = LoadPoseAsync(file, previous == _testMove && file == _file ? Frame : null);
         }
         else if (sourceChanged && Scrubber != null)
         {
@@ -124,6 +126,16 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
         CanRedo = Document.CanRedo;
         Refresh?.Invoke();
         Redraw?.Invoke();
+    }
+
+    internal async Task PreviewTrickAsync(XElement move, ReactionSource? source)
+    {
+        Stop();
+        Select(move, source);
+        await _poseLoad;
+        if (_closed || Selected != move || !HasPose || Playing || Previewing) return;
+        Scrub(PreviewFirst);
+        TogglePreview();
     }
 
     private int SelectionFrame(int current)
@@ -288,8 +300,14 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
         var before = area.Clone(true);
         var after = (AreaElement)area.Clone(true);
         change(after);
+        bool typeChanged = area.AreaType != after.AreaType;
+        if (after.IsTrick && (typeChanged || after.ItemName != area.ItemName))
+        {
+            var names = EditorViewModel.ReadTrickTriggers(Document.Root.Document!);
+            after.Name = names.GetValueOrDefault(after.ItemName, EditorViewModel.DefaultAreaName);
+        }
         PreviewEdit(redo => area.CopyPropertiesFrom(redo ? after : before));
-        Refresh?.Invoke();
+        if (typeChanged) Refresh?.Invoke();
         Redraw?.Invoke();
     }
 
