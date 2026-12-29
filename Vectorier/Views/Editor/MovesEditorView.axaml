@@ -30,13 +30,7 @@
     </UserControl.Styles>
     <DockPanel>
         <Menu Padding="8,0" DockPanel.Dock="Top" Background="{DynamicResource AppToolbarBackground}">
-            <MenuItem>
-                <MenuItem.Header>
-                    <StackPanel Orientation="Horizontal" Spacing="5" Margin="3,1">
-                        <PathIcon Data="{StaticResource Icon.File}" Width="13" Height="13"/>
-                        <AccessText Text="_File" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </MenuItem.Header>
+            <MenuItem Header="_File">
                 <MenuItem Header="New Moves" Command="{Binding NewMovesCommand}" InputGesture="Ctrl+N" ToolTip.Tip="Start with empty moves and groups. Save to replace the project file.">
                     <MenuItem.Icon><PathIcon Data="{StaticResource Icon.File}"/></MenuItem.Icon>
                 </MenuItem>
@@ -55,13 +49,7 @@
                     <MenuItem.Icon><PathIcon Data="{StaticResource Icon.ArrowLeft}"/></MenuItem.Icon>
                 </MenuItem>
             </MenuItem>
-            <MenuItem>
-                <MenuItem.Header>
-                    <StackPanel Orientation="Horizontal" Spacing="5" Margin="3,1">
-                        <PathIcon Data="{StaticResource Icon.Pencil}" Width="13" Height="13"/>
-                        <AccessText Text="_Edit" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </MenuItem.Header>
+            <MenuItem Header="_Edit">
                 <MenuItem Header="Undo" Command="{Binding UndoCommand}" InputGesture="Ctrl+Z" IsEnabled="{Binding CanUndo}" ToolTip.Tip="Undo the last change.">
                     <MenuItem.Icon><PathIcon Data="{StaticResource Icon.Undo}"/></MenuItem.Icon>
                 </MenuItem>
@@ -98,13 +86,7 @@
                     <MenuItem.Icon><PathIcon Data="{StaticResource Icon.Search}"/></MenuItem.Icon>
                 </MenuItem>
             </MenuItem>
-            <MenuItem>
-                <MenuItem.Header>
-                    <StackPanel Orientation="Horizontal" Spacing="5" Margin="3,1">
-                        <PathIcon Data="{StaticResource Icon.Info}" Width="13" Height="13"/>
-                        <AccessText Text="_About" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </MenuItem.Header>
+            <MenuItem Header="_About">
                 <MenuItem Header="_GitHub" x:Name="GitHub"/>
                 <MenuItem Header="_Credits" x:Name="Credits"/>
                 <MenuItem Header="Check for _Updates..." x:Name="Updates"/>
