@@ -42,8 +42,16 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
     public MoveModel? Model { get; private set; }
     public GameplaySession Game { get; } = new();
     public PlatformElement Floor { get; } = new() { X = -1000000, Y = 0, Width = 2000000, Height = 500 };
-    public bool FloorEnabled { get; set; } = true;
-    public bool CustomSpawn { get; set; }
+    public bool FloorEnabled
+    {
+        get;
+        set { if (field != value) { field = value; RebuildPrediction(); } }
+    } = true;
+    public bool CustomSpawn
+    {
+        get;
+        set { if (field != value) { field = value; RebuildPrediction(); } }
+    }
     public Point SpawnPosition { get; private set; } = new(0, -140);
     public List<PlatformElement> Platforms { get; } = new();
     public MoveScrubber? Scrubber { get; private set; }
@@ -126,6 +134,7 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
         int request = ++_request;
         _file = file;
         byte[]? cached = keepFrame != null ? _bin : null;
+        ClearPrediction();
         Scrubber = null;
         _bin = null;
         LastFrame = Frame = 0;
@@ -145,6 +154,7 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
             Status = Scrubber.SupportsRunner ? $"{file}   ·   {Scrubber.FrameCount} frames"
                 : $"{file} uses a different model. You can still edit its timing.";
             Scrub(keepFrame ?? SelectionFrame(First));
+            RebuildPrediction();
         }
         catch (Exception ex) { if (request == _request) Status = ex.Message; }
     }
@@ -172,16 +182,25 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
         Previewing = !Previewing;
         if (Previewing)
         {
-            _startFrame = Playhead < First || Playhead >= Last ? First : Playhead;
+            _startFrame = Playhead < First || Playhead >= PlaybackEnd ? First : Playhead;
+            _startTick = Prediction?.TickAt(_startFrame) ?? 0;
             _clock.Restart();
             Pose(_startFrame);
         }
-        else Pose(Frame);
+        else Pose(Playhead);
     }
 
     public void TickPreview()
     {
-        if (!Previewing || Move == null) return;
+        if (!Previewing || Move == null || Prediction == null && !_pendingLoad.IsCompleted) return;
+        if (Prediction is { } replay)
+        {
+            int tick = _startTick + (int)(_clock.Elapsed.TotalSeconds / GameplaySession.TickSeconds);
+            if (tick >= replay.Count && !Loop) { Scrub(PlaybackEnd); return; }
+            tick %= replay.Count;
+            Pose(replay.FrameAt(tick), tick);
+            return;
+        }
         double ticks = Math.Max(1, Number(Move, "MidFrames", 2)) + 1.0;
         double frame = _startFrame + _clock.Elapsed.TotalSeconds * 60 / ticks;
         if (frame >= Last + 1)
@@ -198,11 +217,16 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
         Pose(frame);
     }
 
-    private void Pose(double frame)
+    private void Pose(double frame, int? tick = null)
     {
-        Playhead = Math.Clamp(frame, 0, LastFrame);
+        Playhead = Math.Clamp(frame, 0, TimelineLast);
         Frame = (int)Math.Round(Playhead);
-        try { Scrubber?.Apply(Playhead); }
+        try
+        {
+            if (InRecording && Prediction is { } replay)
+                replay.Apply(tick ?? replay.TickAt(Playhead), Model!.Placed);
+            else Scrubber?.Apply(Playhead);
+        }
         catch (Exception ex)
         {
             Status = ex.Message;
@@ -213,7 +237,7 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
         Redraw?.Invoke();
     }
 
-    public void RefreshPose() => Pose(Frame);
+    public void RefreshPose() => Pose(Playhead);
 
     public void Edit(Action action, XElement? next = null)
     {
@@ -221,8 +245,9 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
         try
         {
             Document.Edit(Selected, action);
+            ClearPrediction();
             Select(next ?? Selected);
-            if (Scrubber != null) RefreshPose();
+            if (Scrubber != null) RebuildPrediction();
         }
         catch (Exception ex) { Status = ex.Message; }
     }
@@ -233,7 +258,7 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
         Document.RecordPreview(apply);
         CanUndo = true;
         CanRedo = false;
-        Redraw?.Invoke();
+        RebuildPrediction();
     }
 
     public void ChangeSpawn(Point position)
@@ -284,7 +309,7 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
         try
         {
             int frame = name == "OnFrame" && parent.Name == "Interval"
-                ? Math.Clamp(Frame, Number(parent, "Start"), Math.Max(Number(parent, "Start"), Number(parent, "End"))) : Frame;
+                ? Math.Clamp(Frame, Number(parent, "Start"), Math.Max(Number(parent, "Start"), Number(parent, "End"))) : Math.Min(Frame, LastFrame);
             var node = Document.Create(parent, name, frame, LastFrame, (string?)Move?.Attribute("FileName") ?? Files.FirstOrDefault());
             Edit(() =>
             {
@@ -384,7 +409,9 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
     {
         if (!Ready) return;
         Stop();
+        ClearPrediction();
         Select(Document.Restore(Selected, redo));
+        if (Scrubber != null) RebuildPrediction();
     }
 
     [RelayCommand]
@@ -421,6 +448,7 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
     {
         CommitField?.Invoke();
         if (_loadingGame) return false;
+        await _pendingLoad;
         if (Document == null || !Document.Dirty) return true;
         if (!Ready) return false;
         return await AppServices.Dialogs.AskSaveChangesAsync("moves.xml") switch
@@ -442,6 +470,7 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
     {
         _closed = true;
         ++_request;
+        ClearPrediction();
         Stop();
         if (_usedGame) GameHost.Current.ReleaseProjectData();
     }
@@ -450,10 +479,37 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
     private Gameplay.Animation.ReactionTrace? _trace;
     private string? _lastMove;
 
+    private void SpawnRunner(GameplaySession game)
+    {
+        GameplaySpawn spawn;
+        if (CustomSpawn)
+        {
+            if (Document.Moves.Element(GameplaySession.SpawnMove) == null)
+                throw new InvalidDataException("Custom Spawn needs a JumpOff move.");
+            game.StartPose = Model!.Placed.RestPose.ToArray();
+            spawn = new GameplaySpawn(new((float)SpawnPosition.X, (float)SpawnPosition.Y),
+                $"{GameplaySession.SpawnMove}|{GameplaySession.SpawnFrame}", RestPose: true);
+        }
+        else
+        {
+            // A rest pose puts DetectorV through the floor on the first tick.
+            int first = Number(Move!, "FirstFrame");
+            if (first < 0 || first > LastFrame) throw new InvalidDataException($"FirstFrame must be between 0 and {LastFrame}.");
+            Model!.UsePose(MoveModel.ReadFrame(_bin!, first));
+            game.StartPose = Model.GamePose;
+            spawn = new GameplaySpawn(new(0, 0), Move!.Name.LocalName + "|-1", "DetectorH");
+        }
+        SceneElement[] course = FloorEnabled ? [Floor, .. Platforms] : [.. Platforms];
+        game.Spawn(spawn, _ => [], course);
+        // Show the spawn pose before the first camera update.
+        if (game.Character is { } runner) runner.IsVisible = true;
+    }
+
     public async Task PlayAsync()
     {
         if (!Ready || Model == null || (!CustomSpawn && !HasPose)) return;
         Stop();
+        ++_predictionRequest;
         Ready = false;
         _usedGame = _loadingGame = true;
         Status = "Loading gameplay…";
@@ -462,36 +518,20 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
             Document.Validate();
             await GameplaySession.LoadAsync(project, Model.Data, Document.Data);
             if (_closed) return;
-            GameplaySpawn spawn;
-            if (CustomSpawn)
-            {
-                if (Document.Moves.Element(GameplaySession.SpawnMove) == null)
-                    throw new InvalidDataException("Custom Spawn needs a JumpOff move.");
-                Game.StartPose = Model.Placed.RestPose.ToArray();
-                spawn = new GameplaySpawn(new((float)SpawnPosition.X, (float)SpawnPosition.Y),
-                    $"{GameplaySession.SpawnMove}|{GameplaySession.SpawnFrame}", RestPose: true);
-            }
-            else
-            {
-                // A rest pose puts DetectorV through the floor on the first tick.
-                int first = Number(Move!, "FirstFrame");
-                if (first < 0 || first > LastFrame) throw new InvalidDataException($"FirstFrame must be between 0 and {LastFrame}.");
-                Model.UsePose(MoveModel.ReadFrame(_bin!, first));
-                Game.StartPose = Model.GamePose;
-                spawn = new GameplaySpawn(new(0, 0), Move!.Name.LocalName + "|-1", "DetectorH");
-            }
             _trace = null;
-            SceneElement[] course = FloorEnabled ? [Floor, .. Platforms] : [.. Platforms];
-            Game.Spawn(spawn, _ => [], course);
-            // Show the spawn pose before the first camera update.
-            if (Game.Character is { } runner) runner.IsVisible = true;
+            SpawnRunner(Game);
             Playing = true;
-            Chain = _lastMove = spawn.Animation.Split('|')[0];
+            Chain = _lastMove = Game.LastSpawn!.Animation.Split('|')[0];
             Status = "Playing with controls";
             Redraw?.Invoke();
         }
         catch (Exception ex) { Stop(); Status = ex.GetBaseException().Message; }
-        finally { _loadingGame = false; Ready = true; }
+        finally
+        {
+            _loadingGame = false;
+            Ready = true;
+            if (!Playing && Prediction == null) RebuildPrediction();
+        }
     }
 
     public void Advance(bool step = false)
@@ -532,13 +572,14 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
         if (Previewing)
         {
             Previewing = false;
-            Pose(Frame);
+            Pose(Playhead);
         }
         if (!Playing && Game.LastSpawn == null) return;
         Game.Clear();
         if (_file != null) Status = $"{_file}   ·   {LastFrame + 1} frames";
         Paused = Playing = false;
         Chain = "";
-        Redraw?.Invoke();
+        if (!_closed && Prediction == null && !_loadingGame) RebuildPrediction();
+        else Redraw?.Invoke();
     }
 }

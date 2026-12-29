@@ -176,12 +176,12 @@ public sealed partial class MovesPreview
         switch (_held)
         {
             case Handle.Velocity:
-                _vx = Math.Round(_initial + delta.X / _velocityStep);
-                _vy = Math.Round(_initialY + delta.Y / _velocityStep);
+                _vx = _initial + Math.Round(delta.X / _velocityStep);
+                _vy = _initialY + Math.Round(delta.Y / _velocityStep);
                 break;
-            case Handle.Gravity: _gravity = Math.Round(_initial + delta.Y / _gravityStep, 1); break;
-            case Handle.Horizontal: _horizontal = Math.Abs(Math.Round(_initial + delta.X * _sign / _unit)); break;
-            case Handle.Vertical: _vertical = Math.Abs(Math.Round(_initial + delta.Y * _sign / _unit)); break;
+            case Handle.Gravity: _gravity = _initial + Math.Round(delta.Y / _gravityStep, 1); break;
+            case Handle.Horizontal: _horizontal = Math.Abs(_initial + Math.Round(delta.X * _sign / _unit)); break;
+            case Handle.Vertical: _vertical = Math.Abs(_initial + Math.Round(delta.Y * _sign / _unit)); break;
         }
         if (_held is Handle.Gravity or Handle.Velocity && DataContext is MovesEditorViewModel vm)
             vm.Scrubber?.Apply(vm.Frame, new System.Numerics.Vector3((float)_vx, (float)_vy, 0), (float)_gravity);

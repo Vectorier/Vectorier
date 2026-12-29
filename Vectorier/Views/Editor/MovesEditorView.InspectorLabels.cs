@@ -84,7 +84,7 @@ public partial class MovesEditorView
         "Mirror" => "Allow the move to mirror when the runner faces the other way.",
         "Binding" => "Use speed and gravity to move the runner. Turn off to follow the animation itself.",
         "FirstFrame" when IsReaction(node) => "Start the next move at this frame.",
-        "FirstFrame" => "First frame to play. You can also drag the left end of the green bar.",
+        "FirstFrame" => "First frame to play. You can also set Start on the timeline.",
         "EndFrame" => "Last frame to play. Zero uses the end of the animation.",
         "Start" => "First frame where the events in this interval are active.",
         "End" => "Last frame where the events in this interval are active.",

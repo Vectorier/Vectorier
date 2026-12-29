@@ -374,6 +374,38 @@ public partial class MovesEditorView
         return box;
     }
 
+    private TextBox SliderField(XElement node, string name, string value, Action<string> set)
+    {
+        var box = TextField(value, text =>
+        {
+            bool whole = name is "Frame" or "FirstFrame" or "ItemID" or "PressType" or "Trick" or "Type" or "SubType";
+            if (whole)
+            {
+                if (int.TryParse(text, out int number) && number >= 0)
+                {
+                    set(number.ToString(CultureInfo.InvariantCulture));
+                    return;
+                }
+            }
+            else if ((double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var n)
+                || double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out n)) && float.IsFinite((float)n))
+            {
+                // The slider is a convenient drag range. Typed values can go past either end.
+                set(n.ToString(CultureInfo.InvariantCulture));
+                return;
+            }
+            Vm.Select(node);
+            Vm.Status = $"Enter {(whole ? "a non-negative whole number" : "a number")} for {Friendly(name)}.";
+        });
+        box.Width = 58;
+        box.MinWidth = 0;
+        box.Padding = new Thickness(3, 1);
+        box.Margin = new Thickness(4, 0, 0, 0);
+        box.VerticalAlignment = VerticalAlignment.Center;
+        box.TextAlignment = TextAlignment.Right;
+        return Tip(box, "Type an exact value. Enter applies it and Esc cancels.");
+    }
+
     private Control EditorFor(XElement node, string name)
     {
         var attribute = node.Attribute(name);
@@ -525,7 +557,9 @@ public partial class MovesEditorView
             _ => limit
         };
         var panel = new DockPanel { ClipToBounds = true };
-        var label = new TextBlock { Text = value, MinWidth = 30, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        Control readout = name == "MidFrames"
+            ? new TextBlock { Text = value, MinWidth = 30, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center }
+            : SliderField(node, name, value, Set);
         if (name is "Min" or "Max" && attribute != null)
         {
             var remove = ActionButton("×", () => Vm.Edit(attribute.Remove));
@@ -534,8 +568,8 @@ public partial class MovesEditorView
             DockPanel.SetDock(remove, Dock.Right);
             panel.Children.Add(remove);
         }
-        DockPanel.SetDock(label, Dock.Right);
-        panel.Children.Add(label);
+        DockPanel.SetDock(readout, Dock.Right);
+        panel.Children.Add(readout);
         // Keep the full slider template but trim the empty space around its thumb.
         var slider = new Slider { Margin = new Thickness(0, name == "MidFrames" ? -7 : -12),
             Minimum = name == "MidFrames" ? 0 : Math.Min(min, n), Maximum = Math.Max(max, 1), Value = n,
@@ -545,10 +579,15 @@ public partial class MovesEditorView
             slider.TickPlacement = TickPlacement.BottomRight;
             slider.LargeChange = 1;
         }
-        slider.ValueChanged += (_, _) => label.Text = slider.Value.ToString("0.##", CultureInfo.InvariantCulture);
+        string SliderValue() => slider.Value.ToString("0.##", CultureInfo.InvariantCulture);
+        slider.ValueChanged += (_, _) =>
+        {
+            if (readout is TextBox box) box.Text = SliderValue();
+            else if (readout is TextBlock label) label.Text = SliderValue();
+        };
         void Commit()
         {
-            if (!_refreshing && slider.Value != n) Set(label.Text!);
+            if (!_refreshing && slider.Value != n) Set(SliderValue());
         }
         slider.AddHandler(PointerReleasedEvent, (_, _) => Commit(), Avalonia.Interactivity.RoutingStrategies.Bubble, true);
         slider.KeyUp += (_, _) => Commit();

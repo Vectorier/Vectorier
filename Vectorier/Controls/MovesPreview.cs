@@ -21,6 +21,7 @@ public sealed partial class MovesPreview : Control
     private bool _additive, _right, _space, _dragged;
     private PlatformElement? _toggle;
 
+    private static readonly IBrush GhostBrush = Brush.Parse("#8077828D");
     public bool ShowNodes { get; set; }
     public bool IsDragging => _pointer != null;
     public bool ConsumedSpacePan { get; private set; }
@@ -55,11 +56,13 @@ public sealed partial class MovesPreview : Control
         if (model != null)
         {
             if (!vm.Playing && Tool == PreviewTool.Motion) DrawPath(context, vm);
+            if (!vm.Playing && vm.ShowPrediction && vm.Prediction != null && !DraggingItem)
+                context.DrawGeometry(GhostBrush, null, vm.Model!.Ghost.Draw(Screen, _scale, out _));
             context.DrawGeometry(Brushes.Black, null, ModelView.Draw(model, Screen, _scale, out _));
         }
 
         DrawPlatforms(context, vm);
-        if (model != null && !vm.Playing && !vm.Previewing && !HasSelection)
+        if (model != null && !vm.Playing && !vm.Previewing && !HasSelection && vm.PreviewName == vm.Move?.Name.LocalName)
             DrawTools(context, vm, Screen, _scale);
         if (vm.CustomSpawn && !vm.Playing)
         {

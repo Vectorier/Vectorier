@@ -309,6 +309,11 @@ public class ControllerAnimations
             return;
         }
         CheckEvent();
+        // A death reaction can hand the model over to physics during this tick.
+        if (Animation == null)
+        {
+            return;
+        }
         if (!IsBuffer && _frames.SizeMinusActiveFrame == 2)
         {
             IsPlay = false;
@@ -711,10 +716,13 @@ public class ControllerAnimations
     private void CheckEvent()
     {
         CheckController();
-        if (_isNewFrame)
+        if (_isNewFrame && Animation != null)
         {
             CheckFrame();
-            CheckEndFrame();
+            if (Animation != null)
+            {
+                CheckEndFrame();
+            }
             _isNewFrame = false;
         }
     }

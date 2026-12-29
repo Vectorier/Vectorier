@@ -65,9 +65,26 @@ public partial class MovesEditorView : UserControl
         _timer.Tick += (_, _) =>
         {
             if (Vm.Playing) Vm.Advance();
-            else Vm.TickPreview();
+            else
+            {
+                Vm.TickPreview();
+                if (Vm.ShowPrediction && Vm.Prediction != null)
+                {
+                    Vm.UpdateGhost();
+                    Preview.InvalidateVisual();
+                }
+            }
         };
         AddHandler(KeyDownEvent, KeyPressed, RoutingStrategies.Tunnel);
+        Predict.IsCheckedChanged += (_, _) =>
+        {
+            if (!_active) return;
+            Vm.ShowPrediction = Predict.IsChecked == true;
+            Redraw();
+        };
+        SetupNumber(ReactionCount, () => Vm.ReactionLimit, n => Vm.ReactionLimit = n);
+        SetupNumber(RangeStart, () => Vm.First, n => SetRange(true, n));
+        SetupNumber(RangeEnd, () => Vm.Last, n => SetRange(false, n));
         Play.Click += async (_, _) => await TestAsync();
         Test.Click += async (_, _) => await TestAsync();
         Pause.Click += (_, _) => Toggle();
@@ -83,7 +100,7 @@ public partial class MovesEditorView : UserControl
         {
             updatingZoom = true;
             TimelineZoom.Value = Timeline.ZoomLevel;
-            TimelineZoom.IsEnabled = Vm.LastFrame > 2;
+            TimelineZoom.IsEnabled = Vm.TimelineLast > 2;
             updatingZoom = false;
         };
         TimelineZoom.ValueChanged += (_, _) =>
@@ -142,10 +159,34 @@ public partial class MovesEditorView : UserControl
         Down.Click += (_, _) => Vm.Reorder(true);
     }
 
+    private void SetupNumber(TextBox box, Func<int> read, Action<int> write)
+    {
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape) box.Text = read().ToString();
+            if (e.Key is Key.Enter or Key.Escape) Preview.Focus();
+        };
+        box.LostFocus += (_, _) =>
+        {
+            if (!_active || _refreshing) return;
+            if (int.TryParse(box.Text, out int n) && n != read()) write(n);
+            box.Text = read().ToString();
+        };
+    }
+
+    private void SetRange(bool start, int value)
+    {
+        if (Vm.Move is not { } move || Vm.Scrubber == null) return;
+        int frame = start ? Math.Clamp(value, 0, Vm.Last) : Math.Clamp(value, Math.Max(1, Vm.First), Math.Max(1, Vm.LastFrame));
+        if (frame == (start ? Vm.First : Vm.Last)) return;
+        Vm.SetValues(move, (start ? "FirstFrame" : "EndFrame", frame));
+        Vm.Scrub(Math.Clamp(Vm.Frame, Vm.First, Vm.Last));
+    }
+
     private void UpdateLayoutForSize()
     {
-        ProjectLabel.IsVisible = Bounds.Width >= 1030;
-        ReturnLabel.IsVisible = Bounds.Width >= 840;
+        ProjectLabel.IsVisible = Bounds.Width >= 1260;
+        ReturnLabel.IsVisible = Bounds.Width >= 1060;
         HintBar.IsVisible = Bounds.Height >= 540;
 
         // Share the side panel on small windows so the canvas stays usable.
@@ -196,7 +237,7 @@ public partial class MovesEditorView : UserControl
 
     private void CommitField()
     {
-        if (Fields.IsKeyboardFocusWithin) Preview.Focus();
+        if (Fields.IsKeyboardFocusWithin || RangeStart.IsFocused || RangeEnd.IsFocused || ReactionCount.IsFocused) Preview.Focus();
     }
 
     private async System.Threading.Tasks.Task TestAsync()
@@ -277,7 +318,7 @@ public partial class MovesEditorView : UserControl
         else if (e.Key == Key.Left) Vm.Scrub(Vm.Frame - 1);
         else if (e.Key == Key.Right) Vm.Scrub(Vm.Frame + 1);
         else if (e.Key == Key.Home) Vm.Scrub(Vm.First);
-        else if (e.Key == Key.End) Vm.Scrub(Vm.Last);
+        else if (e.Key == Key.End) Vm.Scrub(Vm.PlaybackEnd);
         else return;
         e.Handled = true;
     }
@@ -295,12 +336,12 @@ public partial class MovesEditorView : UserControl
     {
         if (!_active) return;
         bool run = Vm.Previewing || Vm.Playing && !Vm.Paused;
-        if (run) _timer.Start();
+        if (run || !Vm.Playing && Vm.ShowPrediction && Vm.Prediction != null) _timer.Start();
         else _timer.Stop();
         Start.IsVisible = !run;
         Pause.IsVisible = run;
         Heading.Text = Vm.Playing ? Vm.Game.StateText : Vm.Scrubber is { SupportsRunner: false }
-            ? "No runner preview for this animation" : Vm.Move?.Name.LocalName ?? "Select a move";
+            ? "No runner preview for this animation" : Vm.PreviewHeading;
         PlayLabel.Text = Vm.Playing ? "Restart" : "Play with Controls";
         Play.IsEnabled = Vm.CustomSpawn ? Vm.Model != null : Vm.HasPose;
         AddPlatform.IsEnabled = !Vm.Playing;
@@ -309,15 +350,21 @@ public partial class MovesEditorView : UserControl
         Hint.Text = Vm.Playing ? "Arrow keys to play   ·   Space to pause   ·   Esc to return"
             : Vm.Previewing ? "Space to pause   ·   Scroll to zoom   ·   Right-drag to pan"
             : Preview.HasSelection ? "Drag edges to resize   ·   Arrows to move   ·   Delete to remove   ·   Esc to deselect"
+            : Vm.PreviewName != Vm.Move?.Name.LocalName ? "Reviewing a reaction   ·   Home to return to the start   ·   Space to play"
             : (Preview.Tool switch
             {
                 PreviewTool.Motion => "Drag blue for speed or purple for gravity",
                 PreviewTool.Detectors => "Drag either end of a detector",
                 _ => "F to find the runner"
             }) + "   ·   Right-drag to pan   ·   Scroll to zoom";
-        if (_timelineFrameCount != Vm.LastFrame)
+        if (!RangeStart.IsFocused) RangeStart.Text = Vm.First.ToString();
+        if (!RangeEnd.IsFocused) RangeEnd.Text = Vm.Last.ToString();
+        RangeStart.IsEnabled = RangeEnd.IsEnabled = Vm.Scrubber != null && !Vm.Playing;
+        ReactionCount.IsEnabled = !Vm.Playing;
+        if (_timelineFrameCount != Vm.TimelineLast || _shownPrediction != Vm.Prediction)
         {
-            _timelineFrameCount = Vm.LastFrame;
+            _timelineFrameCount = Vm.TimelineLast;
+            _shownPrediction = Vm.Prediction;
             Timeline.UpdateTracks();
         }
         _bounds?.InvalidateVisual();
@@ -325,6 +372,7 @@ public partial class MovesEditorView : UserControl
         Preview.RedrawScene();
     }
 
+    private object? _shownPrediction;
     private int _timelineFrameCount = -1;
 
     private void Switch(string section, RadioButton button)

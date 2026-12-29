@@ -346,7 +346,10 @@ public class ModelHuman : Model
         {
             ControllerKeys.Render();
             ControllerAnimations.Render();
-            DetectorsVelocity();
+            if (ControllerAnimations.Animation != null)
+            {
+                DetectorsVelocity();
+            }
         }
         _ModelObject.RenderMacroNode();
         _ModelObject.RenderDetector();

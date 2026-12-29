@@ -26,8 +26,11 @@ public sealed class Mixer
 
     public float MasterVolume { get; set; } = 1;
 
+    internal bool SuppressPlayback { get; set; }
+
     public void Play(SoundData data)
     {
+        if (SuppressPlayback) return;
         lock (_lock)
         {
             var voice = Find(data, false);
@@ -50,6 +53,7 @@ public sealed class Mixer
 
     public void PlayMusic(SoundData data, bool loop)
     {
+        if (SuppressPlayback) return;
         lock (_lock)
         {
             var voice = Find(data, true);

@@ -59,6 +59,14 @@
                     <ToggleButton Classes="tool" x:Name="Nodes" ToolTip.Tip="Hover over a dot for its name. Press N to cycle through all, key nodes and off.">
                         <StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource Icon.Model}" Width="14" Height="14"/><TextBlock x:Name="NodesLabel" Text="Show Nodes"/></StackPanel>
                     </ToggleButton>
+                    <Rectangle Width="1" Margin="5,3" Fill="{DynamicResource AppBorder}"/>
+                    <ToggleButton Classes="tool" x:Name="Predict" Content="Show Prediction" IsChecked="True"
+                                  ToolTip.Tip="Loop a grey preview of the move and its reactions. Hiding it keeps the timeline recording."/>
+                    <StackPanel Orientation="Horizontal" Spacing="5" Margin="5,0" VerticalAlignment="Center"
+                                ToolTip.Tip="How many reactions to follow before restarting. Use 0 for just this move, up to 10.">
+                        <TextBlock Text="Reactions" VerticalAlignment="Center"/>
+                        <TextBox x:Name="ReactionCount" Width="34" Text="1" TextAlignment="Center" MaxLength="2"/>
+                    </StackPanel>
                 </WrapPanel>
             </DockPanel>
         </Border>
@@ -138,9 +146,15 @@
                 </Border>
                 <GridSplitter ToolTip.Tip="Drag to resize the panels" Grid.Row="1" ResizeDirection="Rows"/>
                 <DockPanel Grid.Row="2">
-                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
-                        <RadioButton Classes="tab" IsChecked="True" GroupName="Bottom" ToolTip.Tip="Scrub the move and drag intervals"><StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource Icon.Timeline}" Width="14" Height="14"/><TextBlock Text="Timeline"/></StackPanel></RadioButton>
-                    </StackPanel>
+                    <DockPanel DockPanel.Dock="Top">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="5" Margin="4,1,6,2">
+                            <TextBlock Text="Start" VerticalAlignment="Center" ToolTip.Tip="First frame of the selected move"/>
+                            <TextBox x:Name="RangeStart" Width="48" TextAlignment="Center" ToolTip.Tip="First frame to play. Press Enter to apply."/>
+                            <TextBlock Text="End" VerticalAlignment="Center" Margin="5,0,0,0" ToolTip.Tip="Last frame of the selected move"/>
+                            <TextBox x:Name="RangeEnd" Width="48" TextAlignment="Center" ToolTip.Tip="Last frame to play before looping or reacting. Press Enter to apply."/>
+                        </StackPanel>
+                        <RadioButton Classes="tab" IsChecked="True" HorizontalAlignment="Left" VerticalAlignment="Bottom" GroupName="Bottom" ToolTip.Tip="Scrub the move and drag intervals"><StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource Icon.Timeline}" Width="14" Height="14"/><TextBlock Text="Timeline"/></StackPanel></RadioButton>
+                    </DockPanel>
                     <Border Classes="panel">
                         <DockPanel>
                             <Border DockPanel.Dock="Top" Classes="panel-header">
@@ -180,7 +194,7 @@
                         <DockPanel>
                             <Button Classes="tool" x:Name="Back" ToolTip.Tip="Go back" DockPanel.Dock="Left"><PathIcon Data="{StaticResource Icon.ArrowLeft}" Width="14" Height="14"/></Button>
                             <Button Classes="tool" x:Name="ToMove" ToolTip.Tip="Return to the preview move" DockPanel.Dock="Right"><PathIcon Data="{StaticResource Icon.RunFast}" Width="14" Height="14"/></Button>
-                            <TextBlock x:Name="Title" ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}" Classes="header" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="Title" Margin="8,0,4,0" ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}" Classes="header" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                         </DockPanel>
                     </Border>
                     <ScrollViewer x:Name="Details">

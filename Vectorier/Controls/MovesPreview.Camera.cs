@@ -13,6 +13,7 @@ public sealed partial class MovesPreview
     private Point _center = new(150, -90);
     private Point Origin => new Rect(Bounds.Size).Center - _center * _scale;
     private string? _framedMove;
+    private object? _framedPrediction;
     private bool _manual, _wasPlaying;
     private Size _framedSize;
     private Point _editCenter;
@@ -49,12 +50,16 @@ public sealed partial class MovesPreview
         _manual = false;
         _framedSize = Bounds.Size;
         _framedMove = vm.Move?.Name.LocalName;
+        _framedPrediction = vm.Prediction;
         double left = -120, right = 130, top = -245, bottom = 45;
         if (vm.Scrubber is { } clip)
         {
-            for (int frame = vm.First; frame <= vm.Last; frame++)
+            var replay = vm.Prediction;
+            if (!vm.Model!.TryGetNodeIndex("COM", out int com)) com = 0;
+            int count = replay?.Count ?? (vm.Last - vm.First + 1);
+            for (int i = 0; i < count; i++)
             {
-                var p = clip.Position(frame, "COM");
+                var p = replay?.PositionAt(i, com) ?? clip.Position(vm.First + i, "COM");
                 left = Math.Min(left, p.X - 140);
                 right = Math.Max(right, p.X + 140);
                 top = Math.Min(top, p.Y - 160);
@@ -103,7 +108,7 @@ public sealed partial class MovesPreview
             }
             else (_center, _scale, _manual) = (_editCenter, _editScale, _editManual);
         }
-        if (!vm.Playing && vm.HasPose && (_framedMove != vm.Move?.Name.LocalName || !_manual && _framedSize != Bounds.Size))
+        if (!vm.Playing && vm.HasPose && (_framedMove != vm.Move?.Name.LocalName || !_manual && (_framedSize != Bounds.Size || vm.Prediction != null && _framedPrediction != vm.Prediction)))
             FitCamera();
 
         // Leave the camera alone until the runner reaches the edge. Panning takes over immediately.
@@ -164,12 +169,17 @@ public sealed partial class MovesPreview
         bool editing = _held is Handle.Velocity or Handle.Gravity;
         var velocity = new Vector3((float)_vx, (float)_vy, 0);
         var pivot = (string?)vm.Move.Attribute("PivotNode") ?? "COM";
-        Point At(int i) => Screen(editing ? clip.Position(i, pivot, velocity, (float)_gravity) : clip.Position(i, pivot));
-        var previous = At(vm.First);
-        int step = Math.Max(1, (vm.Last - vm.First) / 240);
-        for (int frame = vm.First; frame < vm.Last;)
+        var replay = editing ? null : vm.Prediction;
+        if (!vm.Model!.TryGetNodeIndex(pivot, out int node)) node = 0;
+        Point At(int i) => Screen(replay != null ? replay.PositionAt(i, node)
+            : editing ? clip.Position(i, pivot, velocity, (float)_gravity) : clip.Position(i, pivot));
+        int first = replay == null ? vm.First : 0;
+        int last = replay == null ? vm.Last : replay.Count - 1;
+        var previous = At(first);
+        int step = Math.Max(replay == null ? 1 : 3, (last - first) / 240);
+        for (int frame = first; frame < last;)
         {
-            frame = Math.Min(vm.Last, frame + step);
+            frame = Math.Min(last, frame + step);
             var next = At(frame);
             context.DrawLine(Trail, previous, next);
             if (Math.Abs(next.X - previous.X) + Math.Abs(next.Y - previous.Y) > 5)

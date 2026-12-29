@@ -15,7 +15,7 @@ namespace Vectorier.Controls;
 
 public sealed class MovesTimeline : Control
 {
-    private const int Ruler = 25, Row = 28;
+    private const int Ruler = 25, Prediction = 22, Row = 28;
     private enum Drag { None, Scrub, Start, End, Slide, Key, Pan }
     private sealed record Track(XElement Node, string Label, int First, int Last);
     private readonly List<Track> _tracks = new();
@@ -29,14 +29,16 @@ public sealed class MovesTimeline : Control
     private int _first, _last, _anchor, _top, _keyFrame;
     private double _zoom = 1, _offset, _pan;
     private double Left => Math.Clamp(Bounds.Width * .24, 94, 164);
-    private double Unit => Math.Max(1, Bounds.Width - Left - 8) * _zoom / (Editor.LastFrame + 1);
+    private double Unit => Math.Max(1, Bounds.Width - Left - 8) * _zoom / (Editor.TimelineLast + 1);
     private double X(double frame) => Left + (frame - _offset) * Unit;
-    private int At(double x) => (int)Math.Clamp(Math.Floor((x - Left) / Unit + _offset), 0, Editor.LastFrame);
-    private int VisibleRows => Math.Max(1, (int)((Bounds.Height - Ruler) / Row));
+    private int At(double x) => (int)Math.Clamp(Math.Floor((x - Left) / Unit + _offset), 0, Editor.TimelineLast);
+    private int TracksTop => Ruler + (Editor.PredictionSegments.Count > 1 ? Prediction : 0);
+    private int VisibleRows => Math.Max(1, (int)((Bounds.Height - TracksTop) / Row));
+    private int MaxTop => Math.Max(0, _tracks.Count - VisibleRows);
     private double CursorFrame => Editor.Playing && Editor.Game.MoveName == Editor.Move?.Name.LocalName ? Editor.Game.CurrentFrame : Editor.Playhead;
-    private static readonly IBrush Blue = Brush.Parse("#3379B5"), Green = Brush.Parse("#317F78"), Red = Brush.Parse("#E05243");
+    private static readonly IBrush Blue = Brush.Parse("#3379B5"), Red = Brush.Parse("#E05243");
 
-    private double MaxZoom => Math.Max(1, Editor.LastFrame / 2.0);
+    private double MaxZoom => Math.Max(1, Editor.TimelineLast / 2.0);
     public event Action? ZoomChanged;
     public double ZoomLevel
     {
@@ -58,7 +60,6 @@ public sealed class MovesTimeline : Control
         ZoomChanged?.Invoke();
         if (_move != null)
         {
-            _tracks.Add(new(_move, _move.Name.LocalName, Editor.First, Editor.Last));
             int index = 0;
             foreach (var interval in _move.Elements("Interval"))
             {
@@ -74,17 +75,17 @@ public sealed class MovesTimeline : Control
                 _tracks.Add(new(interval, label, Number(interval, "Start"), Number(interval, "End")));
             }
         }
-        int selected = _tracks.FindIndex(t => t.Node == Editor.Selected || (t.Node != _move && Editor.Selected.Ancestors().Contains(t.Node)));
+        int selected = _tracks.FindIndex(t => Editor.Selected.AncestorsAndSelf().Contains(t.Node));
         if (selected >= 0 && _drag == Drag.None && (selected < _top || selected >= _top + VisibleRows))
-            _top = Math.Max(0, selected - 1);
-        _top = Math.Clamp(_top, 0, Math.Max(0, _tracks.Count - VisibleRows));
+            _top = Math.Max(0, selected - Math.Min(1, VisibleRows - 1));
+        _top = Math.Clamp(_top, 0, MaxTop);
         InvalidateVisual();
     }
 
     public void Follow()
     {
         if (_zoom > 1 && _drag == Drag.None && (X(CursorFrame) < Left || X(CursorFrame + 1) > Bounds.Width))
-            Pan(CursorFrame - (Editor.LastFrame + 1) / _zoom / 2);
+            Pan(CursorFrame - (Editor.TimelineLast + 1) / _zoom / 2);
         InvalidateVisual();
     }
 
@@ -99,61 +100,125 @@ public sealed class MovesTimeline : Control
 
     private void Pan(double start)
     {
-        _offset = Math.Clamp(start, 0, (Editor.LastFrame + 1) * (1 - 1 / _zoom));
+        _offset = Math.Clamp(start, 0, (Editor.TimelineLast + 1) * (1 - 1 / _zoom));
         InvalidateVisual();
     }
 
     public override void Render(DrawingContext c)
     {
         c.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size));
-        if (_tracks.Count == 0 || Bounds.Width <= Left) return;
+        if (_move == null || Bounds.Width <= Left) return;
+        _top = Math.Min(_top, MaxTop);
         bool dark = ActualThemeVariant == ThemeVariant.Dark;
         var ink = dark ? Brushes.Gainsboro : Brushes.DarkSlateGray;
         var line = new Pen(Brush.Parse(dark ? "#414449" : "#DCE0E5"));
         var header = Brush.Parse(dark ? "#303338" : "#F0F2F5");
         var selected = Brush.Parse(dark ? "#304862" : "#DCEBF9");
-        void Text(string s, double x, double y, IBrush brush) => c.DrawText(
-            new FormattedText(s, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, 11, brush), new(x, y));
+        void Text(string s, double x, double y, IBrush brush, double width = 0, string? compact = null)
+        {
+            var formatted = new FormattedText(s, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, 11, brush);
+            if (compact != null && formatted.Width > width)
+            {
+                Text(compact, x, y, brush, width);
+                return;
+            }
+            if (width > 0)
+            {
+                formatted.MaxTextWidth = width;
+                formatted.MaxLineCount = 1;
+                formatted.Trimming = TextTrimming.CharacterEllipsis;
+            }
+            c.DrawText(formatted, new(x, y));
+        }
         c.FillRectangle(header, new Rect(0, 0, Bounds.Width, Ruler));
         Text("Frames", 9, 5, ink);
         c.DrawLine(line, new(Left, 0), new(Left, Bounds.Height));
         int step = 1;
         while (step * Unit < 32 && step < 1000000) step *= 2;
-        for (int i = (int)Math.Ceiling(_offset / step) * step; i <= Editor.LastFrame && X(i) < Bounds.Width; i += step)
+        for (int i = (int)Math.Ceiling(_offset / step) * step; i <= Editor.TimelineLast && X(i) < Bounds.Width; i += step)
         {
             double x = X(i) + Unit / 2;
-            Text(i.ToString(), x - 3, 4, ink);
+            if (x > Bounds.Width) break;
+            string tick = i.ToString();
+            Text(tick, Math.Clamp(x - tick.Length * 3, Left, Math.Max(Left, Bounds.Width - tick.Length * 7)), 4, ink);
             c.DrawLine(line, new(x, 19), new(x, Bounds.Height));
         }
+        double sourceEnd = Math.Clamp(X(Editor.LastFrame + 1), Left, Bounds.Width);
         for (int i = _top; i < _tracks.Count; i++)
         {
-            int y = Ruler + Row * (i - _top);
+            int y = TracksTop + Row * (i - _top);
             if (y > Bounds.Height) break;
             var track = _tracks[i];
-            bool active = track.Node == Editor.Selected || (i != 0 && Editor.Selected.Ancestors().Contains(track.Node));
+            bool active = Editor.Selected.AncestorsAndSelf().Contains(track.Node);
             if (active) c.FillRectangle(selected, new Rect(0, y, Bounds.Width, Row));
             c.DrawLine(line, new(0, y), new(Bounds.Width, y));
-            using (c.PushClip(new Rect(0, y, Left - 3, Row)))
-                Text(track.Label, 9, y + 6, ink);
-            using (c.PushClip(new Rect(Left, y, Bounds.Width - Left, Row)))
+            Text(track.Label, 9, y + 6, ink, Left - 13);
+            if (sourceEnd <= Left) continue;
+            using (c.PushClip(new Rect(Left, y, sourceEnd - Left, Row)))
             {
                 int a = track == _track ? _first : track.First, b = track == _track ? _last : track.Last;
                 double x = X(a), end = X(b) + Unit;
                 var box = new Rect(x + 1, y + 4, Math.Max(4, end - x - 2), Row - 8);
-                c.FillRectangle(i == 0 ? Green : active ? Blue : Brushes.SlateGray, box, 3);
+                c.FillRectangle(active ? Blue : Brushes.SlateGray, box, 3);
                 if (box.Width > 18)
                     foreach (double grip in new[] { box.Left + 4, box.Right - 4 })
                         c.DrawLine(new Pen(Brushes.White), new(grip, y + 9), new(grip, y + 19));
-                if (box.Width > 64) Text($"{a} – {b}", Math.Max(x, Left) + 9, y + 6, Brushes.White);
-                foreach (var evt in track.Node.Elements("OnFrame"))
+                int EventFrame(XElement evt)
                 {
                     int frame = evt == _key ? _keyFrame : Number(evt, "Frame");
-                    if (track == _track && _drag == Drag.Slide) frame += _first - track.First;
+                    return track == _track && _drag == Drag.Slide ? frame + _first - track.First : frame;
+                }
+
+                // Find a gap between diamonds for the interval label.
+                double labelX = Math.Max(x, Left) + 9, right = Math.Min(end, sourceEnd) - 9;
+                var caption = right - labelX > 46 ? new FormattedText($"{a} – {b}", CultureInfo.CurrentCulture,
+                    FlowDirection.LeftToRight, Typeface.Default, 11, Brushes.White) : null;
+                foreach (int frame in track.Node.Elements("OnFrame").Select(EventFrame).Order())
+                {
                     double key = X(frame) + Unit / 2;
+                    if (caption != null && key + 9 > labelX && key - 9 < labelX + caption.Width)
+                        labelX = key + 9;
                     using (c.PushTransform(Matrix.CreateRotation(Math.PI / 4) * Matrix.CreateTranslation(key, y + Row / 2)))
                         c.DrawRectangle(frame < a || frame > b ? Red : Brushes.Gold, new Pen(Brushes.SaddleBrown), new Rect(-4, -4, 8, 8));
                 }
+                if (caption != null && labelX + caption.Width <= right)
+                    c.DrawText(caption, new Point(labelX, y + 6));
             }
+        }
+        var shade = Brush.Parse(dark ? "#80121417" : "#709DA3AB");
+        double start = Math.Clamp(X(Editor.First), Left, Bounds.Width);
+        double finish = Math.Clamp(X(Editor.Last + 1), Left, Bounds.Width);
+        c.FillRectangle(shade, new Rect(Left, 0, start - Left, Bounds.Height));
+        if (Editor.Last < Editor.TimelineLast)
+            c.FillRectangle(shade, new Rect(finish, 0, Bounds.Width - finish, Bounds.Height));
+
+        // The recorded moves are a scrub strip. Only intervals have resize grips.
+        if (TracksTop > Ruler)
+        {
+            c.FillRectangle(header, new Rect(0, Ruler, Left, Prediction));
+            Text("Prediction", 9, Ruler + 3, ink);
+            var initial = Brush.Parse(dark ? "#314A52" : "#DBEAF2");
+            var reaction = Brush.Parse(dark ? "#354F48" : "#D1E8E2");
+            var divider = new Pen(Brush.Parse(dark ? "#89A99E" : "#69988D"));
+            for (int i = 0; i < Editor.PredictionSegments.Count; i++)
+            {
+                var segment = Editor.PredictionSegments[i];
+                double x = Math.Max(Left, X(segment.Start));
+                double width = Math.Min(Bounds.Width, X(segment.End + 1)) - x;
+                if (width <= 0) continue;
+                c.FillRectangle(i == 0 ? initial : reaction, new Rect(x, Ruler, width, Prediction));
+                c.DrawLine(divider, new(x, Ruler), new(x, TracksTop));
+                if (width > 22)
+                {
+                    string compact = i == 0 ? "Start" : $"#{i}";
+                    Text(segment.Name, x + 4, Ruler + 3, ink, width - 7, compact);
+                }
+            }
+        }
+        if (_tracks.Count > VisibleRows)
+        {
+            double height = Math.Max(1, Bounds.Height - TracksTop) / _tracks.Count;
+            c.FillRectangle(Brushes.Gray, new Rect(Bounds.Width - 4, TracksTop + _top * height, 4, height * VisibleRows));
         }
         if (Editor.Playing && Editor.Game.MoveName != Editor.Move?.Name.LocalName) return;
         double cursor = X(CursorFrame) + Unit / 2;
@@ -166,27 +231,40 @@ public sealed class MovesTimeline : Control
             c.FillRectangle(Red, new Rect(center - half, 1, 2 * half, 19), 3);
             Text(label, center - label.Length * 3.2, 3, Brushes.White);
         }
-        if (_tracks.Count > VisibleRows)
-        {
-            double height = Math.Max(1, Bounds.Height - Ruler) / _tracks.Count;
-            c.FillRectangle(Brushes.Gray, new Rect(Bounds.Width - 4, Ruler + _top * height, 4, height * VisibleRows));
-        }
     }
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
-        if (_tracks.Count == 0) return;
+        if (_move == null) return;
         if (e.KeyModifiers.HasFlag(KeyModifiers.Control)) Zoom(Math.Pow(1.3, e.Delta.Y), e.GetPosition(this).X);
         else if (e.KeyModifiers.HasFlag(KeyModifiers.Shift) || e.Delta.X != 0)
             Pan(_offset - (e.Delta.X != 0 ? e.Delta.X : e.Delta.Y) * 40 / Unit);
-        else _top = Math.Clamp(_top - Math.Sign(e.Delta.Y), 0, Math.Max(0, _tracks.Count - VisibleRows));
+        else _top = Math.Clamp(_top - Math.Sign(e.Delta.Y), 0, MaxTop);
         InvalidateVisual();
         e.Handled = true;
     }
 
+    private Track? TrackAt(Point p)
+    {
+        if (p.Y < TracksTop || p.X >= Left && p.X >= X(Editor.LastFrame + 1)) return null;
+        int index = _top + (int)((p.Y - TracksTop) / Row);
+        return index < _tracks.Count ? _tracks[index] : null;
+    }
+
+    private XElement? EventAt(Track track, double x) => track.Node.Elements("OnFrame")
+        .FirstOrDefault(evt => Number(evt, "Frame") <= Editor.LastFrame && Math.Abs(x - X(Number(evt, "Frame")) - Unit / 2) <= 7);
+
+    private Drag IntervalDrag(Track track, double x)
+    {
+        double left = x - X(track.First), right = X(track.Last + 1) - x;
+        if (left < 0 || right <= 0 || track.First < 0) return Drag.Scrub;
+        if (Math.Min(left, right) > Math.Min(7, (left + right) / 3)) return Drag.Slide;
+        return left < right ? Drag.Start : Drag.End;
+    }
+
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
-        if (_tracks.Count == 0) return;
+        if (_move == null || _drag != Drag.None) return;
         Focus();
         var p = e.GetPosition(this);
         if (e.GetCurrentPoint(this).Properties.IsMiddleButtonPressed)
@@ -196,64 +274,87 @@ public sealed class MovesTimeline : Control
         }
         else if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
+            var track = TrackAt(p);
+            if (p.X < Left)
+            {
+                Editor.Select(track?.Node ?? _move);
+                if (track != null) Editor.Scrub(Math.Clamp(track.First, 0, Editor.LastFrame));
+                e.Handled = true;
+                return;
+            }
             _anchor = At(p.X);
             _drag = Drag.Scrub;
-            int row = _top + (int)((p.Y - Ruler) / Row);
-            if (p.Y >= Ruler && row < _tracks.Count)
+            if (track != null)
             {
-                var track = _tracks[row];
-                if (p.X < Left)
-                {
-                    _drag = Drag.None;
-                    Editor.Select(track.Node);
-                    Editor.Scrub(track.First);
-                    return;
-                }
-                _key = track.Node.Elements("OnFrame").FirstOrDefault(x => Math.Abs(p.X - X(Number(x, "Frame")) - Unit / 2) <= 7);
+                _key = EventAt(track, p.X);
                 if (_key != null)
                 {
                     _drag = Drag.Key;
                     _keyFrame = Number(_key, "Frame");
                     _anchor = Math.Clamp(_keyFrame, 0, Editor.LastFrame);
                 }
-                else if (_anchor >= track.First && _anchor <= track.Last && track.First >= 0)
+                else
                 {
-                    _track = track;
-                    _first = track.First;
-                    _last = track.Last;
-                    double l = p.X - X(_first), r = X(_last) + Unit - p.X;
-                    _drag = Math.Min(l, r) > 7 ? Drag.Slide : l < r ? Drag.Start : Drag.End;
+                    _drag = IntervalDrag(track, p.X);
+                    if (_drag != Drag.Scrub)
+                    {
+                        _track = track;
+                        _first = track.First;
+                        _last = track.Last;
+                    }
                 }
                 Editor.Select(_key ?? track.Node);
             }
             Editor.Scrub(_anchor);
         }
         else return;
+        ToolTip.SetIsOpen(this, false);
         e.Pointer.Capture(this);
         e.Handled = true;
     }
 
+    private string Hover(Point p)
+    {
+        Cursor = Hand;
+        var track = TrackAt(p);
+        if (p.X < Left) return track?.Label ?? "Show the move in the Inspector";
+        if (track != null)
+        {
+            if (EventAt(track, p.X) is { } evt)
+            {
+                int frame = Number(evt, "Frame");
+                return $"Frame {frame} · Drag to move event" + (frame < track.First || frame > track.Last ? " · Outside interval" : "");
+            }
+            if (IntervalDrag(track, p.X) is Drag.Start or Drag.End)
+            {
+                Cursor = Resize;
+                return "Drag to trim the interval";
+            }
+            return "Drag a bar to move it. Drag a diamond to move an event.";
+        }
+        int at = At(p.X);
+        if (at > Editor.PlaybackEnd && at <= Editor.Last && Editor.PredictionSegments.Count > 0)
+            return $"The prediction ends at frame {Editor.PlaybackEnd}. The runner holds the last pose here.";
+        if (p.Y >= Ruler && (p.Y < TracksTop || at > Editor.LastFrame))
+        {
+            foreach (var segment in Editor.PredictionSegments)
+                if (at >= segment.Start && at <= segment.End)
+                    return $"{segment.Name} · {segment.Start}–{segment.End} · Drag to review the prediction";
+        }
+        return "Drag to scrub · Ctrl + wheel to zoom · middle drag to pan";
+    }
+
     protected override void OnPointerMoved(PointerEventArgs e)
     {
+        if (_move == null) return;
         var p = e.GetPosition(this);
-        if (e.Pointer.Captured != this)
+        if (_drag == Drag.None)
         {
-            int row = _top + (int)((p.Y - Ruler) / Row);
-            var track = p.Y >= Ruler && row < _tracks.Count ? _tracks[row] : null;
-            bool trim = track != null && (Math.Abs(p.X - X(track.First)) < 7 || Math.Abs(p.X - X(track.Last) - Unit) < 7);
-            Cursor = trim ? Resize : Hand;
-            var evt = track?.Node.Elements("OnFrame").FirstOrDefault(x => Math.Abs(p.X - X(Number(x, "Frame")) - Unit / 2) <= 7);
-            string hint = p.Y < Ruler ? "Drag to scrub · Ctrl + wheel to zoom · middle drag to pan"
-                : p.X < Left ? track?.Label ?? "Select a track"
-                : trim ? "Drag to trim" : "Drag a bar to move it. Drag a diamond to move an event.";
-            if (evt != null && track != null)
-            {
-                int f = Number(evt, "Frame");
-                hint = $"Frame {f} · Drag to move event" + (f < track.First || f > track.Last ? " · Outside interval" : "");
-            }
+            string hint = Hover(p);
             if (!Equals(ToolTip.GetTip(this), hint)) ToolTip.SetTip(this, hint);
             return;
         }
+        if (e.Pointer.Captured != this) return;
         if (_drag == Drag.Pan) { Pan((_pan - p.X) / Unit); return; }
         int frame = At(p.X);
         if (_key?.Parent is { } interval)
@@ -264,6 +365,7 @@ public sealed class MovesTimeline : Control
         }
         if (_track is { } t)
         {
+            frame = Math.Min(frame, Editor.LastFrame);
             int delta = frame - _anchor;
             if (_drag == Drag.Start) _first = Math.Clamp(t.First + delta, 0, t.Last);
             else if (_drag == Drag.End) _last = Math.Clamp(t.Last + delta, t.First, Editor.LastFrame);
@@ -286,12 +388,11 @@ public sealed class MovesTimeline : Control
         if (key != null && Number(key, "Frame") != _keyFrame) Editor.SetValues(key, ("Frame", _keyFrame));
         else if (track != null && (track.First != _first || track.Last != _last))
         {
-            bool move = track.Node == _move;
             Editor.Edit(() =>
             {
-                track.Node.SetAttributeValue(move ? "FirstFrame" : "Start", _first);
-                track.Node.SetAttributeValue(move ? "EndFrame" : "End", _last);
-                if (!move && _first - track.First == _last - track.Last)
+                track.Node.SetAttributeValue("Start", _first);
+                track.Node.SetAttributeValue("End", _last);
+                if (_first - track.First == _last - track.Last)
                     foreach (var evt in track.Node.Elements("OnFrame"))
                         evt.SetAttributeValue("Frame", Number(evt, "Frame") + _first - track.First);
             });

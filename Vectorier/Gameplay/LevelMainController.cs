@@ -86,23 +86,23 @@ public class LevelMainController
 
     public bool IsWin { get; private set; }
 
-    public static void Init(string level, bool hunterMode = false)
+    public static void Init(string level, bool hunterMode = false, bool prediction = false)
     {
         IsHunterMode = hunterMode;
         current = new LevelMainController();
-        current.InitLevel(level);
+        current.InitLevel(level, prediction);
     }
 
-    public void InitLevel(string level)
+    public void InitLevel(string level, bool prediction = false)
     {
         _Location = CreateLocation(level);
         AddModeles();
         InitCoins();
         CreateCamera();
-        SoundsManager.PlayMusic(_Location.Music);
+        if (!prediction) SoundsManager.PlayMusic(_Location.Music);
         _Location.Start();
         CanPauseOrReload = true;
-        GC.Collect();
+        if (!prediction) GC.Collect();
     }
 
     private Location CreateLocation(string level)

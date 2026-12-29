@@ -46,6 +46,7 @@ public sealed class GameplaySession
     private LevelMainController? _controller;
     private ModelHuman? _model;
 
+    internal bool IsPrediction { get; init; }
     internal XElement? TriggerTemplates { get; set; }
 
     // The game is one: a level played takes it, this character is gone then.
@@ -75,6 +76,7 @@ public sealed class GameplaySession
 
     public ReactionTrace? LastReaction => IsActive ? _model!.ControllerAnimations.LastReaction : null;
     public int CurrentFrame => IsActive ? _model!.CurrentFrame : 0;
+    internal int TicksPerFrame => 1 + Math.Max(1, _model?.ControllerAnimations.Animation?.MidFrames ?? 2);
 
     public string? MoveName => IsActive && _model!.IsPlay ? _model.AnimationName : null;
 
@@ -191,7 +193,7 @@ public sealed class GameplaySession
         using (GameHost.Invariant())
         {
             GameState.ResetForNewGame(false);
-            LevelMainController.Init(GameHost.MoveVisualizerLevel, false);
+            LevelMainController.Init(GameHost.MoveVisualizerLevel, false, IsPrediction);
             var controller = LevelMainController.current;
 
             // The game's player: the self model, allowed tricks, never removed after a death (it stays in physics).
