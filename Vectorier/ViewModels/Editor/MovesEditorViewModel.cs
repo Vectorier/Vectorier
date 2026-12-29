@@ -572,7 +572,9 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
             {
                 _trace = trace;
                 var source = trace.Event?.Param;
-                string reason = source == null ? trace.EventType.ToString() : $"{source.EventGroup} {source.XmlName} {source.XmlAttributes}".Trim();
+                string eventName = source?.XmlName ?? trace.EventType.ToString();
+                if (eventName == "OnArea") eventName = "Area";
+                string reason = $"{source?.EventGroup} {eventName} {source?.XmlAttributes}".Trim();
                 Status = $"{trace.FromMove} · {trace.FromFrame}    {reason}    →    {trace.Reaction.Name} · {trace.Reaction.FirstFrame}";
             }
             string? name = Game.IsDead ? "Death" : Game.MoveName;

@@ -59,7 +59,7 @@ internal sealed record ReactionSource(XElement Interval, XElement Event, XElemen
             "Keys" => interval.KeyEvents,
             "OnEnd" => interval.EndEvents,
             "OnFrame" => interval.FrameEvents,
-            "OnArea" or "OnTrigger" => interval.AreaEvents,
+            "OnArea" => interval.AreaEvents,
             "DetectorH" => interval.DetectorHEvents,
             "DetectorV" => interval.DetectorVEvents,
             "OnCollision" => interval.CollisionEvents,
@@ -83,7 +83,7 @@ internal sealed record ReactionSource(XElement Interval, XElement Event, XElemen
         "Keys" => AnimationEventType.Controller,
         "OnEnd" => AnimationEventType.OnEnd,
         "OnFrame" => AnimationEventType.OnFrame,
-        "OnArea" or "OnTrigger" => AnimationEventType.OnArea,
+        "OnArea" => AnimationEventType.OnArea,
         "OnCollision" => AnimationEventType.OnCollision,
         _ => Number(Event, "Type") == 2 ? AnimationEventType.DetectorOff : AnimationEventType.DetectorOn
     };

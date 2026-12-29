@@ -235,9 +235,6 @@
                                 </StackPanel>
                             </Grid>
                         </Border>
-                        <Border x:Name="HintBar" DockPanel.Dock="Bottom" Background="{DynamicResource AppHeaderBackground}" Padding="7,4">
-                            <TextBlock x:Name="Hint" Classes="dim" FontSize="11" TextWrapping="Wrap"/>
-                        </Border>
                         <Grid ClipToBounds="True">
                             <c:MovesPreview x:Name="Preview" Focusable="True" ClipToBounds="True"/>
                             <Border IsHitTestVisible="False" Background="#DAFFFFFF" Padding="7,3" Margin="8" HorizontalAlignment="Left" VerticalAlignment="Top" CornerRadius="2">

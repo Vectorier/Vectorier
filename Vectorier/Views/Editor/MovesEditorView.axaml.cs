@@ -211,7 +211,6 @@ public partial class MovesEditorView : UserControl
     {
         ProjectLabel.IsVisible = Bounds.Width >= 1260;
         ReturnLabel.IsVisible = Bounds.Width >= 1060;
-        HintBar.IsVisible = Bounds.Height >= 540;
 
         // Share the side panel on small windows so the canvas stays usable.
         bool narrow = Bounds.Width < 1050;
@@ -389,18 +388,6 @@ public partial class MovesEditorView : UserControl
         AddPlatform.IsEnabled = !Vm.Playing;
         Start.IsEnabled = Vm.Scrubber != null;
         AddInterval.IsEnabled = Vm.Move != null;
-        Hint.Text = Vm.Playing ? "Arrow keys to play   ·   Space to pause   ·   Esc to return"
-            : Vm.Previewing ? "Space to pause   ·   Scroll to Zoom   ·   Right-Drag to Pan"
-            : Preview.EditingCondition ? "Scroll to Zoom   ·   Right-Drag to Pan"
-            : Preview.SelectedArea is { IsTrick: true } ? "Trick Area   ·   Fixed Size 150 × 200   ·   Arrows to Move   ·   Esc to Deselect"
-            : Preview.HasSelection ? "Drag edges to resize   ·   Arrows to move   ·   Delete to remove   ·   Esc to deselect"
-            : Vm.PreviewName != Vm.Move?.Name.LocalName ? "Reviewing a reaction   ·   Home to return to the start   ·   Space to play"
-            : (Preview.Tool switch
-            {
-                PreviewTool.Motion => "Drag Blue for Speed or Purple for Gravity",
-                PreviewTool.Detectors => "Drag Either End of a Detector",
-                _ => "F to Find the Runner"
-            }) + "   ·   Right-Drag to Pan   ·   Scroll to Zoom";
         if (!RangeStart.IsFocused) RangeStart.Text = Vm.First.ToString();
         if (!RangeEnd.IsFocused) RangeEnd.Text = Vm.Last.ToString();
         RangeStart.IsEnabled = RangeEnd.IsEnabled = Vm.Scrubber != null && !Vm.Playing;

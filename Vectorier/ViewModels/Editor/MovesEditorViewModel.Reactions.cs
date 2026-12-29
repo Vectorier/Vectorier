@@ -21,7 +21,7 @@ public sealed partial class MovesEditorViewModel
     public int PreviewFirst => Source == null || Source.First < 0 ? First : Math.Clamp(Source.First, 0, Last);
 
     private string ContextDescription => $"{Source!.Move.Name} → {Move!.Name} · Frame {PreviewFirst}   ·   " +
-        (_forced ? $"Forced at frame {_cue} because the event didn’t select this reaction." : "Triggered in the preview scene");
+        (_forced ? $"Forced at frame {_cue} because the event didn’t select this reaction." : "Started naturally in the preview scene");
 
     internal ReactionSource[] SourcesFor(XElement target)
     {

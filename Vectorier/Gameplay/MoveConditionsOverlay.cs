@@ -14,7 +14,7 @@ namespace Vectorier.Gameplay;
 /// <summary>
 /// Moves Information (I key), "Reaction Condition" mode. Shows, for the move playing now:
 /// 1. the active intervals that use EventGroups (Start / End / Group);
-/// 2. the event that started the move (Keys, Detector, OnCollision, OnTrigger, OnFrame, OnEnd) and its interval;
+/// 2. the event that started the move (Keys, Detector, OnCollision, OnArea, OnFrame, OnEnd) and its interval;
 /// 3. the playing reaction, its attributes and ReactionGroup;
 /// 4. its Reaction Conditions (Width, Height, DeltaX/Y, VelocityX/Y), the measurable ones drawn on the collision
 ///    they were measured on (a line from the condition's corner, mirrored when facing left, labelled "Min 200",

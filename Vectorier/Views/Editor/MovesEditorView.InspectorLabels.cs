@@ -34,7 +34,7 @@ public partial class MovesEditorView
     private static string Friendly(string name) => name switch
     {
         "OnEnd" => "On End", "OnFrame" => "At Frame", "Keys" => "Arrow Key", "OnCollision" => "Collision",
-        "OnTrigger" => "Trigger", "OnArea" => "Area",
+        "OnArea" => "Area",
         "VelosityX" or "VelocityX" => "Horizontal Speed", "VelosityY" or "VelocityY" => "Vertical Speed",
         "DeltaX" => "Horizontal Distance", "DeltaY" => "Vertical Distance",
         "Binding" => "Use Speed & Gravity", "MidFrames" => "In-Between Frames", "FirstFrame" or "Start" => "Start Frame",
@@ -76,7 +76,7 @@ public partial class MovesEditorView
         "Keys" => "Check reactions when the player presses the selected arrow.",
         "OnFrame" => "Play a sound or check reactions at a specific animation frame.",
         "OnCollision" => "Check reactions when the runner collides with a platform or model.",
-        "OnArea" or "OnTrigger" => "Check reactions when the runner enters an area. Use Area Name to match a specific area.",
+        "OnArea" => "Check reactions when the runner enters an area. Use Area Name to match a specific area.",
         "DetectorH" or "DetectorV" => $"Check reactions when {name} touches or leaves a platform.",
         "Width" or "Height" => $"Limit this reaction to platforms whose {name.ToLowerInvariant()} falls within the chosen range.",
         "DeltaX" => "Measure from a platform corner to the contact point. Positive values are ahead of the corner.",
@@ -112,7 +112,7 @@ public partial class MovesEditorView
         "Reverse" => "Turn the runner around when the next move starts.",
         "Key" => "Match this arrow while the interval is active. Left and Right swap when the runner faces left.",
         "Frame" => "When to fire this event. Drag the diamond on the timeline to move it.",
-        "Types" => "Choose which objects can trigger this collision.",
+        "Types" => "Choose which objects the runner must collide with.",
         "Corner" => "Use this platform corner as zero. Left and right swap when the runner faces left.",
         "Min" => "The smallest value that passes this condition. Remove for no lower limit.",
         "Max" => "The largest value that passes this condition. Remove for no upper limit.",

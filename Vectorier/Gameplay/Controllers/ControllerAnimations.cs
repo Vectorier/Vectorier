@@ -853,7 +853,7 @@ public class ControllerAnimations
             AnimationEventType.DetectorOn or AnimationEventType.DetectorOff => new[] { _traceDetector ?? "DetectorV" },
             AnimationEventType.OnEnd => new[] { "OnEnd" },
             AnimationEventType.OnCollision => new[] { "OnCollision" },
-            AnimationEventType.OnArea => new[] { "OnArea", "OnTrigger" },
+            AnimationEventType.OnArea => new[] { "OnArea" },
             AnimationEventType.OnFrame => new[] { "OnFrame" },
             _ => Array.Empty<string>(),
         };

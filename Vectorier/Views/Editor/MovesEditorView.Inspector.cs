@@ -49,7 +49,7 @@ public partial class MovesEditorView
     {
         "DetectorH" or "DetectorV" => name,
         "Keys" => "Key", "OnEnd" => "SkipEnd", "OnFrame" => "Timeline",
-        "OnCollision" => "Object", "OnArea" => "Area", "OnTrigger" => "Trigger",
+        "OnCollision" => "Object", "OnArea" => "Area",
         "Width" or "DeltaX" => "ArrowRight", "Height" or "DeltaY" => "ArrowDown",
         "VelosityX" or "VelosityY" => "RunFast",
         _ => null
@@ -403,7 +403,7 @@ public partial class MovesEditorView
             Section(kind + "s", Tip(add, kind switch
             {
                 "Interval" => "Start an interval at the playhead. Drag its ends on the timeline.",
-                "Event" => "Choose what can trigger a reaction.",
+                "Event" => "Choose when to check for a reaction.",
                 "Reaction" => "Choose the move to play when this event happens.",
                 _ => "Choose a condition the runner must meet for this reaction."
             }));
@@ -624,7 +624,7 @@ public partial class MovesEditorView
                 AutomationProperties.SetName(button, key);
                 ToolTip.SetTip(button, key is "Left" or "Right"
                     ? $"Use {key} when facing right. The opposite key applies when facing left."
-                    : $"Use the {key} arrow to trigger this event.");
+                    : $"Check reactions when the player presses the {key} arrow.");
                 button.Click += (_, _) => { button.IsChecked = true; if (key != value) Set(key); };
                 keys.Children.Add(button);
             }

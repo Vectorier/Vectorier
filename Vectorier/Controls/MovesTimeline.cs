@@ -91,7 +91,7 @@ public sealed class MovesTimeline : Control
                 var names = interval.Elements().Where(x => x.Name != "OnFrame").Select(x => x.Name == "Keys"
                     ? (string?)x.Attribute("Key") ?? "Key" : x.Name.LocalName switch
                     {
-                        "OnEnd" => "On End", "OnTrigger" => "Trigger", "OnArea" => "Area", "OnCollision" => "Collision",
+                        "OnEnd" => "On End", "OnArea" => "Area", "OnCollision" => "Collision",
                         _ => x.Name.LocalName
                     }).Distinct().ToArray();
                 string label = (string?)interval.Attribute("Groups") ?? (names.Length == 0

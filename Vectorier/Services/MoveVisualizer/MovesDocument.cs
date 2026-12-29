@@ -40,6 +40,8 @@ public sealed class MovesDocument
         if (Root.Element("Moves") == null)
             throw new InvalidDataException("Missing <Moves> in moves.xml.");
         _saved = Encode();
+        foreach (var legacy in Root.Descendants("OnTrigger").Where(IsEvent).ToList())
+            legacy.Name = "OnArea";
         Root.Descendants("Keys").Attributes("PressType").Remove();
         foreach (var legacy in Root.Descendants().Attributes("TriggerName").ToList())
         {
@@ -145,7 +147,7 @@ public sealed class MovesDocument
             return targets;
         }
         if (node.Name.LocalName is "Interval" or "EventGroup")
-            return ["OnEnd", "Keys", "OnFrame", "DetectorH", "DetectorV", "OnCollision", "OnArea", "OnTrigger"];
+            return ["OnEnd", "Keys", "OnFrame", "DetectorH", "DetectorV", "OnCollision", "OnArea"];
         if (IsReaction(node)) return ["Width", "Height", "DeltaX", "DeltaY", "VelosityX", "VelosityY"];
         return [];
     }
@@ -160,6 +162,7 @@ public sealed class MovesDocument
     public XElement Create(XElement parent, string name, int frame, int last, string? file)
     {
         name = XmlConvert.VerifyNCName(name.Trim());
+        if (name == "OnTrigger" && parent.Name.LocalName is "Interval" or "EventGroup") name = "OnArea";
         var child = new XElement(name);
         void Set(string key, object value) => child.SetAttributeValue(key, value);
         if (parent == Moves)

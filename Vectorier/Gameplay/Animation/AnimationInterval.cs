@@ -234,7 +234,7 @@ public class AnimationInterval
         }
         return new AnimationEventParam(list, list2)
         {
-            XmlName = node.Name,
+            XmlName = node.Name == "OnTrigger" ? "OnArea" : node.Name,
             XmlAttributes = string.Join(" ", node.Attributes == null ? Enumerable.Empty<string>() :
                 node.Attributes.Cast<XmlAttribute>().Where(a => a.Name != "Groups").Select(a => $"{a.Name}=\"{a.Value}\"")),
             EventGroup = _parsingGroup,
