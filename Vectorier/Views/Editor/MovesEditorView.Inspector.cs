@@ -20,7 +20,8 @@ public partial class MovesEditorView
     private Controls.IntervalBounds? _bounds;
     private static readonly string[] Keys = ["Left", "Up", "Down", "Right"];
     private static readonly string[] Flags = ["Binding", "Loop", "Mirror", "Reverse", "Safe", "SafeH", "SafeV",
-        "Lock", "Part", "ConditionlessPlatformBound", "CornerCling", "OnEndTrigger", "ConditionlessPlatformBoundH", "ConditionlessPlatformBoundV", "ConditionlessPlatformBoundC"];
+        "Lock", "Part", "NoPlatformBoundX", "NoPlatformBoundY", "ConditionlessPlatformBound",
+        "CornerCling", "OnEndTrigger", "ConditionlessPlatformBoundH", "ConditionlessPlatformBoundV", "ConditionlessPlatformBoundC"];
 
     private static TextBlock Note(string text) => new()
         { Text = text, Classes = { "dim" }, TextWrapping = TextWrapping.Wrap, FontSize = 11 };
@@ -635,7 +636,10 @@ public partial class MovesEditorView
         }
         if (Flags.Contains(name))
         {
-            var check = new CheckBox { IsChecked = value == "1" || attribute == null && name == "Mirror" && node.Parent == Vm.Document.Moves };
+            bool enabled = name is "NoPlatformBoundX" or "NoPlatformBoundY"
+                ? float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out float motion) && motion > 0
+                : value == "1" || attribute == null && name == "Mirror" && node.Parent == Vm.Document.Moves;
+            var check = new CheckBox { IsChecked = enabled };
             check.Click += (_, _) => Set(check.IsChecked == true ? "1" : "0");
             return check;
         }
