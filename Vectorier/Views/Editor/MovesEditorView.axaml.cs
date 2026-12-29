@@ -176,6 +176,10 @@ public partial class MovesEditorView : UserControl
         };
         NewEntry.Click += async (_, _) => await CreateEntry();
         Back.Click += (_, _) => NavigateBack();
+        SourceSearch.TextChanged += (_, _) =>
+        {
+            if (SourcePanel.IsVisible && SourceSearch.IsVisible) ShowPreviousMoves();
+        };
         ToMove.Click += (_, _) => { if (Vm.Move != null) Open(Vm.Move); };
         Copy.Click += (_, _) => DuplicateSelected();
         Remove.Click += async (_, _) => await DeleteSelected();
@@ -298,6 +302,13 @@ public partial class MovesEditorView : UserControl
     private void KeyPressed(object? sender, KeyEventArgs e)
     {
         if (!Vm.Ready || e.Source is not Control source) return;
+        if (SourcePanel.IsVisible && e.Key == Key.Escape)
+        {
+            NavigateBack();
+            e.Handled = true;
+            return;
+        }
+        if (SourcePanel.IsKeyboardFocusWithin && e.Key is Key.Space or Key.Up or Key.Down or Key.Left or Key.Right or Key.Home or Key.End) return;
         bool typing = source is TextBox || source.FindAncestorOfType<TextBox>() != null;
         if (Preview.IsDragging)
         {
@@ -392,7 +403,6 @@ public partial class MovesEditorView : UserControl
         if (!RangeEnd.IsFocused) RangeEnd.Text = Vm.Last.ToString();
         RangeStart.IsEnabled = RangeEnd.IsEnabled = Vm.Scrubber != null && !Vm.Playing;
         ReactionCount.IsEnabled = !Vm.Playing;
-        PreviewSource.IsEnabled = !Vm.Playing && Vm.Ready;
         if (_timelineFrameCount != Vm.TimelineLast || _shownPrediction != Vm.Prediction)
         {
             _timelineFrameCount = Vm.TimelineLast;
@@ -448,7 +458,7 @@ public partial class MovesEditorView : UserControl
             _shownDocument = Vm.Document;
             _shownArea = Preview.SelectedArea;
             if (_shown != node) _sceneFocused = false;
-            RefreshSources();
+            CloseSources();
             var entry = Vm.Entry;
             string section = (entry.Parent == Vm.Document.Root ? entry : entry.Parent!).Name.LocalName;
             if (_section != section) Search.Text = "";
@@ -492,6 +502,12 @@ public partial class MovesEditorView : UserControl
 
     private void NavigateBack()
     {
+        if (SourcePanel.IsVisible)
+        {
+            if (SourceSearch.IsVisible) Refresh();
+            else ShowPreviousMoves();
+            return;
+        }
         if (Preview.SelectedArea != null) { Preview.Deselect(); return; }
         if (_history.TryPop(out var prior) && prior.Document == Vm.Document.Root.Document)
             Vm.Select(prior);

@@ -308,6 +308,7 @@ public partial class MovesEditorView
         {
             Fields.Children.Add(Row(node, "Name", TextField(node.Name.LocalName, Vm.Rename)));
             Field("FileName");
+            PreviewFrom(node);
             Field("ID");
             Field("Type");
             Field("SubType");

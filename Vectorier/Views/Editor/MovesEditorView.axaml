@@ -287,11 +287,6 @@
                                         Margin="4,-10" VerticalAlignment="Center" ToolTip.Tip="Zoom the timeline around the playhead (Ctrl + wheel)"/>
                             </Grid>
                         </Border>
-                        <DockPanel DockPanel.Dock="Top" Margin="8,3" IsVisible="{Binding #PreviewSource.IsVisible}">
-                            <TextBlock Text="Start from" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <Border x:Name="PreviewSource" HorizontalAlignment="Stretch" MinWidth="112" IsVisible="False"
-                                      ToolTip.Tip="Start this move on its own or replay an incoming reaction to carry over the runner’s pose and speed."/>
-                        </DockPanel>
                         <c:MovesTimeline x:Name="Timeline" Focusable="True" ClipToBounds="True"/>
                     </DockPanel>
                 </Border>
@@ -311,9 +306,21 @@
                             <TextBlock x:Name="Title" Margin="8,6,8,6" ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}" Classes="header" TextWrapping="Wrap" VerticalAlignment="Center"/>
                         </DockPanel>
                     </Border>
-                    <ScrollViewer x:Name="Details">
-                        <StackPanel x:Name="Fields" Margin="10,8,16,10" Spacing="5"/>
-                    </ScrollViewer>
+                    <Grid>
+                        <DockPanel x:Name="SourcePanel" IsVisible="False" Margin="10,8,10,0">
+                            <c:SearchBox DockPanel.Dock="Top" x:Name="SourceSearch" PlaceholderText="Find a previous move" Margin="0,0,0,6">
+                                <c:SearchBox.InnerLeftContent>
+                                    <PathIcon Data="{StaticResource Icon.Search}" Width="12" Height="12" Margin="6,0,0,0"/>
+                                </c:SearchBox.InnerLeftContent>
+                            </c:SearchBox>
+                            <ScrollViewer x:Name="SourceScroll">
+                                <StackPanel x:Name="SourceRows" Spacing="2" Margin="0,0,6,8"/>
+                            </ScrollViewer>
+                        </DockPanel>
+                        <ScrollViewer x:Name="Details">
+                            <StackPanel x:Name="Fields" Margin="10,8,16,10" Spacing="5"/>
+                        </ScrollViewer>
+                    </Grid>
                 </DockPanel>
             </Border>
         </Grid>

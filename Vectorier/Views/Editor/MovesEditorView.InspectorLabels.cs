@@ -85,6 +85,7 @@ public partial class MovesEditorView
         "VelosityY" => "Check the runner’s vertical speed. Negative values mean the runner is rising.",
         "Name" when node.Name.LocalName is "EventGroup" or "ReactionGroup" => "Rename this group everywhere it is used.",
         "Name" => "Rename the move and update its reactions.",
+        "Preview from" => "Choose a previous move to replay before this animation. This only affects the preview.",
         "FileName" => "Choose the animation the runner will use.",
         "ID" => "Type the numeric ID for this move.",
         "Type" when IsEvent(node) => Number(node, name) switch
