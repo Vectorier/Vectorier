@@ -13,7 +13,7 @@ namespace Vectorier.ViewModels.Editor;
 /// <summary>
 /// Trick Area names. A Trick Area is named after its trick's trigger: the trick's ItemName (TRICK_...) is found
 /// on a move in &lt;Moves&gt;, and the entry of the TrickGroup reaction group with that move's element name gives
-/// the TriggerName (e.g. TRICK_REVERSEVAULT → &lt;ReverseVaultStart&gt; → TriggerReverseVault). Unknown tricks
+/// the AreaName (e.g. TRICK_REVERSEVAULT → &lt;ReverseVaultStart&gt; → TriggerReverseVault). Unknown tricks
 /// fall back to "Area".
 /// </summary>
 public sealed partial class EditorViewModel
@@ -23,7 +23,7 @@ public sealed partial class EditorViewModel
     private Dictionary<string, string>? _trickTriggers;
     private Task? _trickTriggersLoad;
 
-    /// <summary>ItemName → TriggerName from moves.xml (empty when the file is missing or invalid).</summary>
+    /// <summary>ItemName → AreaName from moves.xml (empty when the file is missing or invalid).</summary>
     public static Dictionary<string, string> ReadTrickTriggers(XDocument doc)
     {
         var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -37,7 +37,7 @@ public sealed partial class EditorViewModel
         var triggers = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var entry in group.Elements())
         {
-            if ((string?)entry.Attribute("TriggerName") is { Length: > 0 } trigger)
+            if (((string?)entry.Attribute("AreaName") ?? (string?)entry.Attribute("TriggerName")) is { Length: > 0 } trigger)
                 triggers.TryAdd(entry.Name.LocalName, trigger);
         }
         foreach (var move in root.Element("Moves")?.Elements() ?? Enumerable.Empty<XElement>())

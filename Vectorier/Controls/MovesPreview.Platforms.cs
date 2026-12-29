@@ -14,10 +14,10 @@ namespace Vectorier.Controls;
 
 public sealed partial class MovesPreview
 {
-    private readonly HashSet<PlatformElement> _selection = new();
-    private readonly Dictionary<PlatformElement, Rect> _starts = new();
+    private readonly HashSet<SceneElement> _selection = new();
+    private readonly Dictionary<SceneElement, Rect> _starts = new();
     private readonly PlatformElement _floorView = new();
-    private Rect[] _clipboard = [];
+    private SceneElement[] _clipboard = [];
     private Rect _original;
     private RectHandle _edge;
     private static readonly Pen GripOutline = new(Brush.Parse("#1E88E5"), 1.5);
@@ -32,14 +32,22 @@ public sealed partial class MovesPreview
 
     public bool HasSelection => _selection.Count > 0;
     public event Action? SelectionChanged;
+    public AreaElement? SelectedArea => _selection.Count == 1 ? _selection.First() as AreaElement : null;
+    public bool CanPaste => _clipboard.Length > 0;
 
-    private static Rect BoundsOf(PlatformElement p) => new(p.X, p.Y, p.Width, p.Height);
+    public void PruneSelection()
+    {
+        if (DataContext is MovesEditorViewModel vm && _selection.RemoveWhere(p => !vm.Platforms.Contains(p)) > 0)
+            SelectionChanged?.Invoke();
+    }
+
+    private static Rect BoundsOf(SceneElement p) => new(p.X, p.Y, p.Width, p.Height);
     private static Rect Combined(IEnumerable<Rect> rectangles) => rectangles.Aggregate((a, b) => a.Union(b));
     private Rect ScreenRect(Rect r) => new(Origin + r.Position * _scale, r.Size * _scale);
     private Rect SelectionRect => ScreenRect(Combined(_selection.Select(BoundsOf)));
     private static Point[] Corners(Rect r) => [r.TopLeft, r.TopRight, r.BottomLeft, r.BottomRight];
 
-    private static void SetRect(PlatformElement p, Rect r)
+    private static void SetRect(SceneElement p, Rect r)
     {
         p.X = r.X;
         p.Y = r.Y;
@@ -56,9 +64,13 @@ public sealed partial class MovesPreview
             MovesPlatformRenderer.Draw(context, _floorView, Origin, _scale);
         }
         foreach (var platform in vm.Platforms)
-            MovesPlatformRenderer.Draw(context, platform, Origin, _scale, !vm.Playing && _selection.Contains(platform));
+        {
+            var box = MovesPlatformRenderer.Draw(context, platform, Origin, _scale, !vm.Playing && _selection.Contains(platform));
+            if (platform is AreaElement area && new Rect(Bounds.Size).Intersects(box))
+                DrawLabel(context, area.DisplayName, box);
+        }
 
-        if (HasSelection && !vm.Playing)
+        if (HasSelection && !vm.Playing && _selection.All(p => p.CanResize))
         {
             var rect = SelectionRect;
             if (_selection.Count > 1) context.DrawRectangle(null, RectOutline, rect);
@@ -98,7 +110,7 @@ public sealed partial class MovesPreview
         if (HasSelection) Select([]);
     }
 
-    private void Select(IEnumerable<PlatformElement> platforms)
+    private void Select(IEnumerable<SceneElement> platforms)
     {
         _selection.Clear();
         _selection.UnionWith(platforms);
@@ -116,22 +128,37 @@ public sealed partial class MovesPreview
     public void CopyPlatforms()
     {
         if (CanEdit && HasSelection && DataContext is MovesEditorViewModel vm)
-            _clipboard = vm.Platforms.Where(_selection.Contains).Select(BoundsOf).ToArray();
+            _clipboard = vm.Platforms.Where(_selection.Contains).Select(p => p.Clone(false)).ToArray();
     }
 
     public void PastePlatforms()
     {
         if (!CanEdit || _clipboard.Length == 0) return;
         var center = World(new Rect(Bounds.Size).Center);
-        var delta = center - Combined(_clipboard).Center;
-        AddRects(_clipboard.Select(r => new Rect(r.Position + delta, r.Size)));
+        var delta = center - Combined(_clipboard.Select(BoundsOf)).Center;
+        AddCopies(_clipboard, delta);
     }
 
     public void DuplicatePlatform()
     {
         if (!CanEdit || !HasSelection || DataContext is not MovesEditorViewModel vm) return;
         double dx = Combined(_selection.Select(BoundsOf)).Width + 20;
-        AddRects(vm.Platforms.Where(_selection.Contains).Select(p => new Rect(p.X + dx, p.Y, p.Width, p.Height)));
+        AddCopies(vm.Platforms.Where(_selection.Contains), new Point(dx, 0));
+    }
+
+    private void AddCopies(IEnumerable<SceneElement> source, Point delta)
+    {
+        var copies = source.Select(p => p.Clone(false)).ToArray();
+        AddRects(copies.Select(p => new Rect(BoundsOf(p).Position + delta, BoundsOf(p).Size)), copies);
+    }
+
+    public void AddArea(Point? position = null)
+    {
+        if (!CanEdit || DataContext is not MovesEditorViewModel vm) return;
+        var start = position ?? World(new Rect(Bounds.Size).Center) - new Point(75, 100);
+        int index = 1;
+        while (vm.Platforms.OfType<AreaElement>().Any(a => a.Name == $"Area{index}")) index++;
+        AddRects([new Rect(start, new Size(150, 200))], [new AreaElement { Name = $"Area{index}" }]);
     }
 
     public void AddPlatform()
@@ -148,7 +175,7 @@ public sealed partial class MovesPreview
         AddRects([next]);
     }
 
-    private void AddRects(IEnumerable<Rect> rects)
+    private void AddRects(IEnumerable<Rect> rects, SceneElement[]? elements = null)
     {
         if (DataContext is not MovesEditorViewModel vm || !CanEdit) return;
         vm.Stop();
@@ -159,7 +186,7 @@ public sealed partial class MovesPreview
         double step = Combined(group).Width + 20, offset = 0;
         Rect Shift(Rect r) => new(r.X + offset, r.Y, r.Width, r.Height);
         while (group.Any(r => occupied.Contains(Shift(r)))) offset += step;
-        var additions = group.Select(r => (Platform: new PlatformElement(), Before: (Rect?)null, After: (Rect?)Shift(r))).ToArray();
+        var additions = group.Select((r, i) => (Platform: elements?[i] ?? new PlatformElement(), Before: (Rect?)null, After: (Rect?)Shift(r))).ToArray();
         vm.ChangePlatforms(additions);
         Select(additions.Select(x => x.Platform));
         if (HasSelection && !new Rect(Bounds.Size).Contains(SelectionRect.Inflate(10))) FitView();
@@ -181,9 +208,9 @@ public sealed partial class MovesPreview
             (Rect?)new Rect(p.X + dx, p.Y + dy, p.Width, p.Height))).ToArray());
     }
 
-    private PlatformElement? HitPlatform(MovesEditorViewModel vm, Point p, int clicks = 1)
+    private SceneElement? HitPlatform(MovesEditorViewModel vm, Point p, int clicks = 1)
     {
-        bool Hit(PlatformElement platform) => ScreenRect(BoundsOf(platform)).Contains(p);
+        bool Hit(SceneElement platform) => ScreenRect(BoundsOf(platform)).Contains(p);
         if (clicks < 2) return vm.Platforms.LastOrDefault(Hit);
         var hits = vm.Platforms.Where(Hit).Reverse().ToArray();
         return hits.Length > 0 ? hits[(clicks - 1) % hits.Length] : null;
@@ -191,7 +218,7 @@ public sealed partial class MovesPreview
 
     private RectHandle EdgeAt(Point p)
     {
-        if (!HasSelection) return RectHandle.None;
+        if (!HasSelection || _selection.Any(p => !p.CanResize)) return RectHandle.None;
         Rect box = SelectionRect;
         if (!box.Inflate(8).Contains(p)) return RectHandle.None;
         double x = Math.Min(Math.Abs(p.X - box.Left), Math.Abs(p.X - box.Right));
@@ -273,16 +300,17 @@ public sealed partial class MovesPreview
         }
         var here = World(p);
         Item("Add Platform Here", "Create a platform with its top left corner here.", () => AddRects([new Rect(here, new Size(150, 115))]));
+        Item("Add Area Here", "Place the top left corner of an area here.", () => AddArea(here));
         if (vm.CustomSpawn)
             Item("Move Spawn Here", "Put the red X here.", () => vm.ChangeSpawn(new Point(Math.Round(here.X), Math.Round(here.Y))));
         if (HasSelection)
         {
             Item("Duplicate", "Place a copy to the right (Ctrl+D).", DuplicatePlatform);
-            Item("Copy", "Copy the selected platforms (Ctrl+C).", CopyPlatforms);
-            Item("Delete", "Remove the selected platforms (Delete).", () => RemovePlatform());
+            Item("Copy", "Copy the selected objects (Ctrl+C).", CopyPlatforms);
+            Item("Delete", "Remove the selected objects (Delete).", () => RemovePlatform());
         }
-        if (_clipboard.Length > 0) Item("Paste", "Place copied platforms in the center (Ctrl+V).", PastePlatforms);
-        Item("Fit View", "Show the whole move and all platforms (A).", FitView);
+        if (_clipboard.Length > 0) Item("Paste", "Place copied objects in the center (Ctrl+V).", PastePlatforms);
+        Item("Fit View", "Show the whole move and all platforms and areas (A).", FitView);
         menu.Open(this);
     }
 }

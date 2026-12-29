@@ -31,11 +31,13 @@ public sealed partial class MovesPreview
         double.TryParse((string?)node.Attribute(name), NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
         && double.IsFinite(value) ? value : 0;
 
-    private void DrawTools(DrawingContext c, MovesEditorViewModel vm, Func<System.Numerics.Vector3, Point> screen, double scale)
+    private void DrawTools(DrawingContext c, MovesEditorViewModel vm, Func<System.Numerics.Vector3, Point> screen, double scale, bool editable)
     {
         _handles.Clear();
-        if (Tool == PreviewTool.Pose || vm.Move is not { } move || Bounds.Height < 80 || Bounds.Width < 150) return;
-        var model = vm.Model!.Placed.Object;
+        var name = vm.Playing ? vm.Game.MoveName : vm.PreviewName;
+        if (Tool == PreviewTool.Pose || name == null || vm.Document.Moves.Element(name) is not { } move ||
+            Bounds.Height < 80 || Bounds.Width < 150) return;
+        var model = vm.Game.Character ?? vm.Model!.Placed.Object;
         if (_held == Handle.None)
         {
             _vx = Read(move, "VelocityX");
@@ -50,18 +52,23 @@ public sealed partial class MovesPreview
 
         void Grip(Point p, Handle kind, IBrush brush, int sign = 1)
         {
+            if (!editable) return;
             c.DrawEllipse(brush, new Pen(Brushes.White, 2), p, _held == kind ? 8 : 6, _held == kind ? 8 : 6);
             _handles.Add((new Rect(p.X - 11, p.Y - 11, 22, 22), kind, sign));
         }
 
+        Rect? detectorLabel = null;
         void Tag(string label, Point at, Handle kind, IBrush brush)
         {
             var text = new FormattedText(label, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Play, 13, Brushes.White);
             var box = new Rect(Math.Clamp(at.X, 3, Math.Max(3, Bounds.Width - text.Width - 17)),
                 Math.Clamp(at.Y, 3, Math.Max(3, Bounds.Height - 25)), text.Width + 12, 22);
+            if (kind == Handle.Horizontal) detectorLabel = box;
+            if (kind == Handle.Vertical && detectorLabel is { } h && h.Inflate(3).Intersects(box))
+                box = new Rect(box.X, h.Top >= 28 ? h.Top - 25 : h.Bottom + 3, box.Width, box.Height);
             c.FillRectangle(brush, box, 3);
             c.DrawText(text, box.Position + new Point(6, (box.Height - text.Height) / 2));
-            _handles.Add((box, kind, 1));
+            if (editable) _handles.Add((box, kind, 1));
         }
 
         if (Tool == PreviewTool.Detectors)

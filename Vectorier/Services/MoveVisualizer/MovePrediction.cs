@@ -15,7 +15,7 @@ public sealed class MovePrediction
     private const int RagdollTicks = 60 * 2;
 
     private readonly record struct Node(Vector3 Start, Vector3 End);
-    private readonly record struct Pose(string Name, int SourceFrame, Node[] Nodes);
+    private readonly record struct Pose(string Name, int SourceFrame, Node[] Nodes, MoveDebug Debug);
     private readonly List<Pose> _poses = [];
     private readonly List<PredictionSegment> _segments = [];
     private readonly List<double> _frames = [];
@@ -27,6 +27,7 @@ public sealed class MovePrediction
     public IReadOnlyList<PredictionSegment> Segments => _segments;
     public string NameAt(int tick) => _poses[tick].Name;
     public int SourceFrameAt(int tick) => _poses[tick].SourceFrame;
+    internal MoveDebug DebugAt(int tick) => _poses[tick].Debug;
     public double FrameAt(int tick) => _frames[tick];
     public Vector3 PositionAt(int tick, int nodeIndex) => _poses[tick].Nodes[nodeIndex].Start;
 
@@ -112,7 +113,7 @@ public sealed class MovePrediction
         var pose = new Node[nodes.Count];
         for (int i = 0; i < nodes.Count; i++)
             pose[i] = new Node(nodes[i].Start, nodes[i].End);
-        _poses.Add(new Pose(name, game.CurrentFrame, pose));
+        _poses.Add(new Pose(name, game.CurrentFrame, pose, game.DebugState));
     }
 
     // Reactions can land between frames. Give each one its own strip on the selected move's time scale.

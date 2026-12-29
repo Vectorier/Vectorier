@@ -664,16 +664,20 @@ public partial class EditorView : UserControl
     private async void OnHelpCheckUpdates(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
         await Services.UpdateChecker.CheckNowAsync();
 
-    private async void OnHelpGitHub(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    private async void OnHelpGitHub(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => await OpenGitHubAsync(this);
+
+    internal static async System.Threading.Tasks.Task OpenGitHubAsync(Control owner)
     {
         if (!await Services.AppServices.Dialogs.ConfirmAsync(Loc.T("GitHub"), Loc.F("Open the Vectorier GitHub page in your browser?\n\n{0}", GitHubUrl), Loc.T("Open"), Loc.T("Cancel")))
             return;
-        var launcher = TopLevel.GetTopLevel(this)?.Launcher;
+        var launcher = TopLevel.GetTopLevel(owner)?.Launcher;
         if (launcher != null)
             await launcher.LaunchUriAsync(new Uri(GitHubUrl));
     }
 
-    private async void OnHelpCredits(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    private async void OnHelpCredits(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => await ShowCreditsAsync();
+
+    internal static async System.Threading.Tasks.Task ShowCreditsAsync()
     {
         string text =
             Loc.T("This project was made possible through the collaboration and support of the following contributors. Each person has invested their time, knowledge, and effort to improve, refine, and expand this project. From identifying bugs and implementing new features, their involvement has been invaluable. The project stands as a result of shared effort and collective dedication.") + "\n\n" +

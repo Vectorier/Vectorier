@@ -14,12 +14,12 @@ namespace Vectorier.Controls;
 
 public sealed partial class MovesPreview : Control
 {
-    private enum Gesture { None, Pan, Zoom, Move, Resize, Spawn, Marquee }
+    private enum Gesture { None, Pan, Zoom, Move, Resize, Spawn, Marquee, Limit }
     private Gesture _gesture;
     private IPointer? _pointer;
     private Point _press, _last, _spawn;
     private bool _additive, _right, _space, _dragged;
-    private PlatformElement? _toggle;
+    private SceneElement? _toggle;
 
     private static readonly IBrush GhostBrush = Brush.Parse("#8077828D");
     public bool ShowNodes { get; set; }
@@ -50,20 +50,22 @@ public sealed partial class MovesPreview : Control
         if (Bounds.Width < 24 || Bounds.Height < 24) return;
         MovesPlatformRenderer.DrawBackground(context, Bounds.Size);
         _handles.Clear();
+        _limits.Clear();
         if (DataContext is not MovesEditorViewModel vm || vm.Document == null) return;
         var model = vm.Game.Character ?? (vm.HasPose ? vm.Model?.Placed.Object : null);
         UpdateCamera(vm, model?.CenterOfMassNode.Start);
         if (model != null)
         {
-            if (!vm.Playing && Tool == PreviewTool.Motion) DrawPath(context, vm);
-            if (!vm.Playing && vm.ShowPrediction && vm.Prediction != null && !DraggingItem)
+            if (!vm.Playing && !EditingCondition && Tool == PreviewTool.Motion) DrawPath(context, vm);
+            if (!vm.Playing && !EditingCondition && vm.ShowPrediction && vm.Prediction != null && !DraggingItem)
                 context.DrawGeometry(GhostBrush, null, vm.Model!.Ghost.Draw(Screen, _scale, out _));
             context.DrawGeometry(Brushes.Black, null, ModelView.Draw(model, Screen, _scale, out _));
         }
 
         DrawPlatforms(context, vm);
-        if (model != null && !vm.Playing && !vm.Previewing && !HasSelection && vm.PreviewName == vm.Move?.Name.LocalName)
-            DrawTools(context, vm, Screen, _scale);
+        bool editable = !vm.Playing && !vm.Previewing && !HasSelection && vm.PreviewName == vm.Move?.Name.LocalName;
+        if (model != null && (editable || Tool == PreviewTool.Detectors && !EditingCondition))
+            DrawTools(context, vm, Screen, _scale, editable);
         if (vm.CustomSpawn && !vm.Playing)
         {
             var spawn = _gesture == Gesture.Spawn ? _spawn : vm.SpawnPosition;
@@ -72,6 +74,7 @@ public sealed partial class MovesPreview : Control
             if (new Rect(Bounds.Size).Contains(rect.Center) && Tool != PreviewTool.Pose)
                 DrawLabel(context, "Spawn", rect);
         }
+        if (EditingCondition) DrawLimits(context, vm);
     }
 
     private Point Screen(Vector3 p) => Origin + new Point(p.X, p.Y) * _scale;
@@ -117,6 +120,7 @@ public sealed partial class MovesPreview : Control
 
     private void BeginEdit(PointerPressedEventArgs e, MovesEditorViewModel vm)
     {
+        if (BeginLimit(vm)) return;
         _edge = EdgeAt(_press);
         if (_edge != RectHandle.None) BeginTransform(Gesture.Resize);
         else if (HitSpawn(vm, _press))
@@ -149,6 +153,11 @@ public sealed partial class MovesPreview : Control
         const string navigation = "Middle or right drag to pan. Scroll to zoom.";
         string hint = navigation;
         if (SpacePanHeld || vm.Playing || vm.Previewing) Cursor = SceneView.HandCursor;
+        else if (LimitAt(point) is { } limit)
+        {
+            Cursor = limit.Vertical ? Vertical : Horizontal;
+            hint = $"Drag to set the {(limit.Key == "Min" ? "minimum" : "maximum")}. Hold Shift for tenths.";
+        }
         else
         {
             var edge = EdgeAt(point);
@@ -206,6 +215,7 @@ public sealed partial class MovesPreview : Control
             return;
         }
         if (vm.Playing || vm.Previewing) return;
+        if (_gesture == Gesture.Limit) { MoveLimit(point, e.KeyModifiers); return; }
         if (_held != Handle.None) { MoveHandle(e); return; }
         if (!_dragged && _gesture == Gesture.Move) return;
         if (_gesture is Gesture.Move or Gesture.Resize) Transform(vm, point, e.KeyModifiers);
@@ -251,6 +261,7 @@ public sealed partial class MovesPreview : Control
             }
             else if (_gesture == Gesture.Pan && !_dragged && e.InitialPressMouseButton == MouseButton.Middle
                      && HitPlatform(vm, _press) is { } platform) Select([platform]);
+            else if (_gesture == Gesture.Limit) CommitLimit(vm);
             else if (_held != Handle.None) CommitHandle();
         }
         CancelDrag();
@@ -261,6 +272,7 @@ public sealed partial class MovesPreview : Control
     {
         if (_pointer is not { } pointer) return;
         _pointer = null;
+        _limit = null;
         _gesture = Gesture.None;
         _toggle = null;
         foreach (var (platform, rect) in _starts) SetRect(platform, rect);

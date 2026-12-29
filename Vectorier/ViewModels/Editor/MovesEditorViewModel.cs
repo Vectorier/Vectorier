@@ -54,7 +54,7 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
         set { if (field != value) { field = value; RebuildPrediction(); } }
     }
     public Point SpawnPosition { get; private set; } = new(0, -140);
-    public List<PlatformElement> Platforms { get; } = new();
+    public List<SceneElement> Platforms { get; } = new();
     public MoveScrubber? Scrubber { get; private set; }
     public double Playhead { get; private set; }
     public int LastFrame { get; private set; }
@@ -77,8 +77,9 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
         try
         {
             var fs = AppServices.FileSystem;
-            _original = await fs.ReadAllBytesAsync(Path);
-            Document = new MovesDocument(_original);
+            _original = await fs.FileExistsAsync(Path) ? await fs.ReadAllBytesAsync(Path) : null;
+            Document = _original == null ? EmptyMoves() : new MovesDocument(_original);
+            if (_original == null) Document.MarkSaved([]);
             await LoadSoundsAsync();
             var folder = VPath.Combine(project.AnimationsFolder, "data");
             if (await fs.DirectoryExistsAsync(folder))
@@ -92,18 +93,26 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
         catch (Exception ex) { Status = ex.Message; }
     }
 
-    public void Select(XElement node)
+    public void Select(XElement node) => Select(node, null);
+
+    internal void Select(XElement node, ReactionSource? source)
     {
         string? previous = _testMove;
         bool changed = Selected != node;
         Selected = node;
         if (Entry.Parent == Document.Moves) _testMove = Entry.Name.LocalName;
         else if (Move == null) _testMove = null;
+        bool sourceChanged = UpdateSource(source);
         string? file = (string?)Move?.Attribute("FileName");
         if (previous != _testMove || file != _file || _poseMove != Move)
         {
             Stop();
             _ = LoadPoseAsync(file, previous == _testMove && file == _file ? Frame : null);
+        }
+        else if (sourceChanged && Scrubber != null)
+        {
+            Scrub(PreviewFirst);
+            RebuildPrediction();
         }
         else if (changed && Scrubber != null)
         {
@@ -155,7 +164,7 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
             LastFrame = Scrubber.FrameCount - 1;
             Status = Scrubber.SupportsRunner ? $"{file}   ·   {Scrubber.FrameCount} frames"
                 : $"{file} uses a different model. You can still edit its timing.";
-            Scrub(keepFrame ?? SelectionFrame(First));
+            Scrub(keepFrame ?? SelectionFrame(PreviewFirst));
             RebuildPrediction();
         }
         catch (Exception ex) { if (request == _request) Status = ex.Message; }
@@ -180,11 +189,11 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
             Redraw?.Invoke();
             return;
         }
-        if (Scrubber == null) return;
+        if (Scrubber == null || Source != null && Prediction == null && _pendingLoad.IsCompleted) return;
         Previewing = !Previewing;
         if (Previewing)
         {
-            _startFrame = Playhead < First || Playhead >= PlaybackEnd ? First : Playhead;
+            _startFrame = Playhead < PreviewFirst || Playhead >= PlaybackEnd ? PreviewFirst : Playhead;
             _startTick = Prediction?.TickAt(_startFrame) ?? 0;
             _soundTick = Prediction == null ? Math.Max(0, (int)_startFrame - First) : _startTick;
             _clock.Restart();
@@ -205,6 +214,7 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
             Pose(replay.FrameAt(tick), tick);
             return;
         }
+        if (Source != null) { Stop(); return; }
         double ticks = Math.Max(1, Number(Move, "MidFrames", 2)) + 1.0;
         double frame = _startFrame + _clock.Elapsed.TotalSeconds * 60 / ticks;
         PlayThrough((int)(Loop ? frame : Math.Min(frame, Last)) - First);
@@ -272,10 +282,18 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
         if (position != old) PreviewEdit(redo => SpawnPosition = redo ? position : old);
     }
 
-    public void ChangePlatform(PlatformElement platform, Rect? before, Rect? after) =>
-        ChangePlatforms([(platform, before, after)]);
+    public void EditArea(AreaElement area, Action<AreaElement> change)
+    {
+        Stop();
+        var before = area.Clone(true);
+        var after = (AreaElement)area.Clone(true);
+        change(after);
+        PreviewEdit(redo => area.CopyPropertiesFrom(redo ? after : before));
+        Refresh?.Invoke();
+        Redraw?.Invoke();
+    }
 
-    public void ChangePlatforms(IReadOnlyList<(PlatformElement Platform, Rect? Before, Rect? After)> changes)
+    public void ChangePlatforms(IReadOnlyList<(SceneElement Platform, Rect? Before, Rect? After)> changes)
     {
         var edits = changes.Where(c => c.Before != c.After).ToArray();
         if (edits.Length == 0) return;
@@ -299,6 +317,8 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
                 edit.Platform.Height = rect.Height;
             }
         });
+        if (edits.Any(e => e.Platform is AreaElement && e.Before != null && e.After != null))
+            Refresh?.Invoke();
     }
 
     public void SetValues(XElement node, params (string Name, object? Value)[] fields)
@@ -420,7 +440,11 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
     }
 
     [RelayCommand]
-    private async Task Save() => await WriteAsync();
+    private async Task Save()
+    {
+        CommitField?.Invoke();
+        await WriteAsync();
+    }
 
     private async Task<bool> WriteAsync()
     {
@@ -432,8 +456,9 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
             Document.Validate();
             var fs = AppServices.FileSystem;
             var bytes = Document.Data;
-            if (!(await fs.ReadAllBytesAsync(Path)).AsSpan().SequenceEqual(_original))
+            if (_original == null ? await fs.FileExistsAsync(Path) : !(await fs.ReadAllBytesAsync(Path)).AsSpan().SequenceEqual(_original))
                 throw new IOException("moves.xml changed on disk. Reopen it before saving.");
+            if (_original == null) await fs.CreateDirectoryAsync(project.AnimationsFolder);
             await fs.WriteAllBytesAsync(Path, bytes);
             _original = bytes;
             Document.MarkSaved(bytes);
@@ -484,35 +509,9 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
     private Gameplay.Animation.ReactionTrace? _trace;
     private string? _lastMove;
 
-    private void SpawnRunner(GameplaySession game)
-    {
-        GameplaySpawn spawn;
-        if (CustomSpawn)
-        {
-            if (Document.Moves.Element(GameplaySession.SpawnMove) == null)
-                throw new InvalidDataException("Custom Spawn needs a JumpOff move.");
-            game.StartPose = Model!.Placed.RestPose.ToArray();
-            spawn = new GameplaySpawn(new((float)SpawnPosition.X, (float)SpawnPosition.Y),
-                $"{GameplaySession.SpawnMove}|{GameplaySession.SpawnFrame}", RestPose: true);
-        }
-        else
-        {
-            // A rest pose puts DetectorV through the floor on the first tick.
-            int first = Number(Move!, "FirstFrame");
-            if (first < 0 || first > LastFrame) throw new InvalidDataException($"FirstFrame must be between 0 and {LastFrame}.");
-            Model!.UsePose(MoveModel.ReadFrame(_bin!, first));
-            game.StartPose = Model.GamePose;
-            spawn = new GameplaySpawn(new(0, 0), Move!.Name.LocalName + "|-1", "DetectorH");
-        }
-        SceneElement[] course = FloorEnabled ? [Floor, .. Platforms] : [.. Platforms];
-        game.Spawn(spawn, _ => [], course);
-        // Show the spawn pose before the first camera update.
-        if (game.Character is { } runner) runner.IsVisible = true;
-    }
-
     public async Task PlayAsync()
     {
-        if (!Ready || Model == null || (!CustomSpawn && !HasPose)) return;
+        if (!Ready || Model == null || !HasPose) return;
         Stop();
         ++_predictionRequest;
         Ready = false;
@@ -525,10 +524,14 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
             if (_closed) return;
             _trace = null;
             Game.PreviewSound = name => _ = PreviewSoundAsync(name);
-            SpawnRunner(Game);
+            var bin = await StartingBinAsync();
+            if (_closed) return;
+            SpawnRunner(Game, bin);
+            _trace = Game.LastReaction;
             Playing = true;
-            Chain = _lastMove = Game.LastSpawn!.Animation.Split('|')[0];
-            Status = "Playing with controls";
+            _lastMove = Game.MoveName;
+            Chain = Source == null ? _lastMove ?? "" : $"{Source.Move.Name} → {_lastMove}";
+            Status = Source == null ? "Playing with controls" : ContextDescription;
             Redraw?.Invoke();
         }
         catch (Exception ex) { Stop(); Status = ex.GetBaseException().Message; }

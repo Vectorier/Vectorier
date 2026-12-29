@@ -31,7 +31,7 @@ public sealed partial class MovesEditorViewModel
         }
     } = 1;
 
-    private bool InRecording => Prediction != null && Playhead >= First && Playhead < Math.Max(Last, PlaybackEnd) + .5;
+    internal bool InRecording => Prediction != null && Playhead >= PreviewFirst && Playhead < Math.Max(Last, PlaybackEnd) + .5;
     public string? PreviewName => InRecording ? Prediction!.NameAt(Prediction.TickAt(Playhead)) : Move?.Name.LocalName;
 
     public string PreviewHeading
@@ -39,6 +39,8 @@ public sealed partial class MovesEditorViewModel
         get
         {
             string name = PreviewName ?? "Select a move";
+            if (Source != null && InRecording && name == Move?.Name.LocalName)
+                return $"{Source.Move.Name} → {name} · {Prediction!.SourceFrameAt(Prediction.TickAt(Playhead))}" + (_forced ? " · Forced" : "");
             if (!InRecording || name == Move?.Name.LocalName || name == "Ragdoll") return name;
             return $"{name} · {Prediction!.SourceFrameAt(Prediction.TickAt(Playhead))}";
         }
@@ -74,6 +76,8 @@ public sealed partial class MovesEditorViewModel
         if (request != _predictionRequest || Playing || _loadingGame || Model == null || Move == null) return;
         try
         {
+            var bin = await StartingBinAsync();
+            if (request != _predictionRequest || Playing || _loadingGame) return;
             _usedGame = true;
             await GameplaySession.LoadAsync(project, Model.Data, Document.Data);
             if (request != _predictionRequest || Playing || _loadingGame) return;
@@ -81,9 +85,10 @@ public sealed partial class MovesEditorViewModel
             var session = new GameplaySession { IsPrediction = true };
             try
             {
-                SpawnRunner(session);
+                SpawnRunner(session, bin);
                 int ticks = Math.Max(1, Number(Move, "MidFrames", 2)) + 1;
-                Prediction = MovePrediction.Capture(session, First, Last, ticks, ReactionLimit);
+                Prediction = MovePrediction.Capture(session, PreviewFirst, Last, ticks, ReactionLimit);
+                if (Source != null) Status = ContextDescription;
             }
             finally { session.Clear(); }
 
@@ -102,7 +107,8 @@ public sealed partial class MovesEditorViewModel
         {
             if (request != _predictionRequest) return;
             ClearPrediction();
-            Status = "Animation only · " + ex.GetBaseException().Message;
+            if (Source != null) Previewing = false;
+            Status = (Source == null ? "Animation only · " : "Reaction preview unavailable · ") + ex.GetBaseException().Message;
             Redraw?.Invoke();
         }
     }

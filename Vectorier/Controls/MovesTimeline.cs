@@ -15,7 +15,8 @@ namespace Vectorier.Controls;
 
 public sealed class MovesTimeline : Control
 {
-    private const int Ruler = 25, Prediction = 22, Row = 28;
+    private const int Ruler = 25, Prediction = 22;
+    private int Row { get; set; } = 28;
     private enum Drag { None, Scrub, Start, End, Slide, Key, Pan }
     private sealed record Track(XElement Node, string Label, int First, int Last);
     private readonly List<Track> _tracks = new();
@@ -28,7 +29,8 @@ public sealed class MovesTimeline : Control
     private XElement? _move;
     private int _first, _last, _anchor, _top, _keyFrame;
     private double _zoom = 1, _offset, _pan;
-    private double Left => Math.Clamp(Bounds.Width * .24, 94, 164);
+    private double _labelWidth;
+    private double Left => Math.Min(_labelWidth, Math.Max(94, Bounds.Width * .55));
     private double Unit => Math.Max(1, Bounds.Width - Left - 8) * _zoom / (Editor.TimelineLast + 1);
     private double X(double frame) => Left + (frame - _offset) * Unit;
     private int At(double x) => (int)Math.Clamp(Math.Floor((x - Left) / Unit + _offset), 0, Editor.TimelineLast);
@@ -46,9 +48,31 @@ public sealed class MovesTimeline : Control
         set => Zoom(Math.Pow(MaxZoom, value) / _zoom);
     }
 
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        if (e.WidthChanged) MeasureLabels();
+    }
+
+    private void MeasureLabels()
+    {
+        Row = 28;
+        if (Left >= _labelWidth) return;
+        foreach (var track in _tracks)
+        {
+            var text = new FormattedText(track.Label, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, 11, Brushes.Black)
+            {
+                MaxTextWidth = Left - 13
+            };
+            Row = Math.Max(Row, (int)Math.Ceiling(text.Height) + 12);
+        }
+    }
+
     public void UpdateTracks()
     {
         _tracks.Clear();
+        _labelWidth = 94;
+        Cursor = Cursor.Default;
         if (_move != Editor.Move)
         {
             _move = Editor.Move;
@@ -67,14 +91,17 @@ public sealed class MovesTimeline : Control
                 var names = interval.Elements().Where(x => x.Name != "OnFrame").Select(x => x.Name == "Keys"
                     ? (string?)x.Attribute("Key") ?? "Key" : x.Name.LocalName switch
                     {
-                        "OnEnd" => "End", "OnTrigger" => "Trigger", "OnArea" => "Area", "OnCollision" => "Collision",
+                        "OnEnd" => "On End", "OnTrigger" => "Trigger", "OnArea" => "Area", "OnCollision" => "Collision",
                         _ => x.Name.LocalName
                     }).Distinct().ToArray();
                 string label = (string?)interval.Attribute("Groups") ?? (names.Length == 0
                     ? interval.HasElements ? "Frame Events" : $"Interval {index}" : string.Join(", ", names));
+                var text = new FormattedText(label, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, 11, Brushes.Black);
+                _labelWidth = Math.Max(_labelWidth, Math.Ceiling(text.Width) + 18);
                 _tracks.Add(new(interval, label, Number(interval, "Start"), Number(interval, "End")));
             }
         }
+        MeasureLabels();
         int selected = _tracks.FindIndex(t => Editor.Selected.AncestorsAndSelf().Contains(t.Node));
         if (selected >= 0 && _drag == Drag.None && (selected < _top || selected >= _top + VisibleRows))
             _top = Math.Max(0, selected - Math.Min(1, VisibleRows - 1));
@@ -125,13 +152,15 @@ public sealed class MovesTimeline : Control
             if (width > 0)
             {
                 formatted.MaxTextWidth = width;
-                formatted.MaxLineCount = 1;
-                formatted.Trimming = TextTrimming.CharacterEllipsis;
+                if (x >= Left)
+                {
+                    formatted.MaxLineCount = 1;
+                    formatted.Trimming = TextTrimming.CharacterEllipsis;
+                }
             }
             c.DrawText(formatted, new(x, y));
         }
         c.FillRectangle(header, new Rect(0, 0, Bounds.Width, Ruler));
-        Text("Frames", 9, 5, ink);
         c.DrawLine(line, new(Left, 0), new(Left, Bounds.Height));
         int step = 1;
         while (step * Unit < 32 && step < 1000000) step *= 2;
@@ -162,7 +191,7 @@ public sealed class MovesTimeline : Control
                 c.FillRectangle(active ? Blue : Brushes.SlateGray, box, 3);
                 if (box.Width > 18)
                     foreach (double grip in new[] { box.Left + 4, box.Right - 4 })
-                        c.DrawLine(new Pen(Brushes.White), new(grip, y + 9), new(grip, y + 19));
+                        c.DrawLine(new Pen(Brushes.White), new(grip, y + Row / 2 - 5), new(grip, y + Row / 2 + 5));
                 int EventFrame(XElement evt)
                 {
                     int frame = evt == _key ? _keyFrame : Number(evt, "Frame");
@@ -182,11 +211,11 @@ public sealed class MovesTimeline : Control
                         c.DrawRectangle(frame < a || frame > b ? Red : Brushes.Gold, new Pen(Brushes.SaddleBrown), new Rect(-4, -4, 8, 8));
                 }
                 if (caption != null && labelX + caption.Width <= right)
-                    c.DrawText(caption, new Point(labelX, y + 6));
+                    c.DrawText(caption, new Point(labelX, y + Row / 2 - 8));
             }
         }
         var shade = Brush.Parse(dark ? "#80121417" : "#709DA3AB");
-        double start = Math.Clamp(X(Editor.First), Left, Bounds.Width);
+        double start = Math.Clamp(X(Editor.PreviewFirst), Left, Bounds.Width);
         double finish = Math.Clamp(X(Editor.Last + 1), Left, Bounds.Width);
         c.FillRectangle(shade, new Rect(Left, 0, start - Left, Bounds.Height));
         if (Editor.Last < Editor.TimelineLast)
@@ -246,7 +275,8 @@ public sealed class MovesTimeline : Control
 
     private Track? TrackAt(Point p)
     {
-        if (p.Y < TracksTop || p.X >= Left && p.X >= X(Editor.LastFrame + 1)) return null;
+        if (p.Y < TracksTop || p.X >= Left && (p.X >= X(Editor.LastFrame + 1) ||
+            (p.Y - TracksTop) % Row < 4 || (p.Y - TracksTop) % Row > Row - 4)) return null;
         int index = _top + (int)((p.Y - TracksTop) / Row);
         return index < _tracks.Count ? _tracks[index] : null;
     }
@@ -278,8 +308,9 @@ public sealed class MovesTimeline : Control
             var track = TrackAt(p);
             if (p.X < Left)
             {
-                Editor.Select(track?.Node ?? _move);
-                if (track != null) Editor.Scrub(Math.Clamp(track.First, 0, Editor.LastFrame));
+                if (track == null) return;
+                Editor.Select(track.Node);
+                Editor.Scrub(Math.Clamp(track.First, 0, Editor.LastFrame));
                 e.Handled = true;
                 return;
             }
@@ -304,7 +335,7 @@ public sealed class MovesTimeline : Control
                         _last = track.Last;
                     }
                 }
-                Editor.Select(_key ?? track.Node);
+                if (_drag != Drag.Scrub) Editor.Select(_key ?? track.Node);
             }
             Editor.Scrub(_anchor);
         }
@@ -316,13 +347,27 @@ public sealed class MovesTimeline : Control
 
     private string Hover(Point p)
     {
-        Cursor = Hand;
+        Cursor = Cursor.Default;
+        double cursor = X(CursorFrame) + Unit / 2;
+        double half = Math.Max(13, Math.Round(CursorFrame).ToString().Length * 3.5 + 4);
+        if (cursor >= Left && cursor <= Bounds.Width && p.Y is >= 1 and <= 20 &&
+            Math.Abs(p.X - Math.Clamp(cursor, half, Bounds.Width - half)) <= half &&
+            (!Editor.Playing || Editor.Game.MoveName == Editor.Move?.Name.LocalName))
+        {
+            Cursor = Hand;
+            return "Drag to scrub";
+        }
         var track = TrackAt(p);
-        if (p.X < Left) return track?.Label ?? "Show the move in the Inspector";
+        if (p.X < Left)
+        {
+            if (track != null) Cursor = Hand;
+            return track?.Label ?? "";
+        }
         if (track != null)
         {
             if (EventAt(track, p.X) is { } evt)
             {
+                Cursor = Hand;
                 int frame = Number(evt, "Frame");
                 string sound = SoundSummary(evt);
                 string label = sound.Length > 0 ? $"Frame {frame} · {sound}" : $"Frame {frame}";
@@ -333,7 +378,11 @@ public sealed class MovesTimeline : Control
                 Cursor = Resize;
                 return "Drag to trim the interval";
             }
-            return "Drag a bar to move it. Drag a diamond to move an event.";
+            if (IntervalDrag(track, p.X) == Drag.Slide)
+            {
+                Cursor = Hand;
+                return "Drag to move the interval";
+            }
         }
         int at = At(p.X);
         if (at > Editor.PlaybackEnd && at <= Editor.Last && Editor.PredictionSegments.Count > 0)
@@ -406,7 +455,7 @@ public sealed class MovesTimeline : Control
 
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
-        if (_drag == Drag.Pan) Cursor = Hand;
+        Cursor = Cursor.Default;
         _drag = Drag.None;
         _key = null;
         _track = null;

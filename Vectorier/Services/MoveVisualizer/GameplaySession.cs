@@ -18,6 +18,8 @@ using Vectorier.Services.Xml;
 
 namespace Vectorier.Services.MoveVisualizer;
 
+internal readonly record struct MoveDebug(bool Safe, bool SafeH, bool SafeV, float VelocityScale, int Facing, Vector3? Speed = null);
+
 /// <summary>
 /// What a gameplay spawn starts with: where, the node of the model's rest pose put there (the game uses NPivot) and
 /// its first move ("JumpOff|18", "JumpOff|18|1" reversed).
@@ -31,7 +33,7 @@ public sealed record GameplaySpawn(System.Numerics.Vector2 Position, string Anim
 /// the Move Visualizer draws the character on the Scene View. It advances in the game's fixed 1/60 s ticks and is
 /// controlled with the arrow keys. A level played in the Game View takes the game back (<see cref="GameHost.Taken"/>).
 /// </summary>
-public sealed class GameplaySession
+public sealed partial class GameplaySession
 {
     public const double TickSeconds = 1.0 / 60.0;
 
@@ -74,6 +76,10 @@ public sealed class GameplaySession
     public bool IsActive => _model != null && _controller != null && LevelMainController.current == _controller;
 
     public bool IsDead => IsActive && _model!.IsDeath;
+
+    internal MoveDebug DebugState => IsActive && !IsDead && _model!.ControllerAnimations is { Animation: not null } c
+        ? new(c.SafeInterval, c.IsSafeH, c.IsSafeV, c.VelocityScale, c.Sign, _model.DeltaVelocity(Vector3.Zero))
+        : new(false, false, false, 1, 1);
 
     public ReactionTrace? LastReaction => IsActive ? _model!.ControllerAnimations.LastReaction : null;
     public int CurrentFrame => IsActive ? _model!.CurrentFrame : 0;

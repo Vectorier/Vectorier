@@ -29,68 +29,135 @@
         </Style>
     </UserControl.Styles>
     <DockPanel>
-        <Menu DockPanel.Dock="Top" Background="{DynamicResource AppToolbarBackground}">
-            <MenuItem Header="_File" ToolTip.Tip="Save or switch projects">
-                <MenuItem Header="Save moves.xml" ToolTip.Tip="Write the moves and groups to this project" InputGesture="Ctrl+S" Command="{Binding SaveCommand}"/>
-                <MenuItem Header="Project Manager" ToolTip.Tip="Return to the project list" Command="{Binding BackCommand}"/>
-            </MenuItem>
-            <MenuItem Header="_Edit" ToolTip.Tip="Manage the selection and undo changes">
-                <MenuItem Header="Undo" ToolTip.Tip="Undo the last change" InputGesture="Ctrl+Z" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}"/>
-                <MenuItem Header="Redo" ToolTip.Tip="Apply the last undone change" InputGesture="Ctrl+Y" Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo}"/>
+        <Menu Padding="8,0" DockPanel.Dock="Top" Background="{DynamicResource AppToolbarBackground}">
+            <MenuItem>
+                <MenuItem.Header>
+                    <StackPanel Orientation="Horizontal" Spacing="5" Margin="3,1">
+                        <PathIcon Data="{StaticResource Icon.File}" Width="13" Height="13"/>
+                        <AccessText Text="_File" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </MenuItem.Header>
+                <MenuItem Header="New Moves" Command="{Binding NewMovesCommand}" InputGesture="Ctrl+N" ToolTip.Tip="Start with empty moves and groups. Save to replace the project file.">
+                    <MenuItem.Icon><PathIcon Data="{StaticResource Icon.File}"/></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="Open..." Command="{Binding OpenMovesCommand}" InputGesture="Ctrl+O" ToolTip.Tip="Load a moves XML file into the editor. Save to replace the project file.">
+                    <MenuItem.Icon><PathIcon Data="{StaticResource Icon.FolderOpen}"/></MenuItem.Icon>
+                </MenuItem>
                 <Separator/>
-                <MenuItem Header="Duplicate Selection" ToolTip.Tip="Make a copy of the selected item" x:Name="Copy" InputGesture="Ctrl+D"/>
-                <MenuItem Header="Delete Selection" ToolTip.Tip="Remove the selected item" x:Name="Remove" InputGesture="Delete"/>
-                <MenuItem Header="Move Up" ToolTip.Tip="Move the item earlier in its list" x:Name="Up"/>
-                <MenuItem Header="Move Down" ToolTip.Tip="Move the item later in its list" x:Name="Down"/>
+                <MenuItem Header="Save" Command="{Binding SaveCommand}" InputGesture="Ctrl+S" ToolTip.Tip="Write the current moves to the project’s animations/moves.xml.">
+                    <MenuItem.Icon><PathIcon Data="{StaticResource Icon.Save}"/></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="Save As..." Command="{Binding SaveAsCommand}" InputGesture="Ctrl+Shift+S" ToolTip.Tip="Export a separate XML copy. Save still writes to the project.">
+                    <MenuItem.Icon><PathIcon Data="{StaticResource Icon.Save}"/></MenuItem.Icon>
+                </MenuItem>
+                <Separator/>
+                <MenuItem Header="Quit" Command="{Binding BackCommand}" ToolTip.Tip="Return to the project list.">
+                    <MenuItem.Icon><PathIcon Data="{StaticResource Icon.ArrowLeft}"/></MenuItem.Icon>
+                </MenuItem>
             </MenuItem>
-            <MenuItem Header="_Playback" ToolTip.Tip="Preview the move or run the game">
-                <MenuItem Header="Play / Pause" ToolTip.Tip="Start or pause playback" x:Name="TogglePlay" InputGesture="Space"/>
-                <MenuItem Header="Play with Controls" ToolTip.Tip="Test moves using the arrow keys" x:Name="Test" InputGesture="F5"/>
-                <MenuItem Header="Stop" ToolTip.Tip="End gameplay and return to editing" x:Name="EndTest" InputGesture="Escape"/>
+            <MenuItem>
+                <MenuItem.Header>
+                    <StackPanel Orientation="Horizontal" Spacing="5" Margin="3,1">
+                        <PathIcon Data="{StaticResource Icon.Pencil}" Width="13" Height="13"/>
+                        <AccessText Text="_Edit" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </MenuItem.Header>
+                <MenuItem Header="Undo" Command="{Binding UndoCommand}" InputGesture="Ctrl+Z" IsEnabled="{Binding CanUndo}" ToolTip.Tip="Undo the last change.">
+                    <MenuItem.Icon><PathIcon Data="{StaticResource Icon.Undo}"/></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="Redo" Command="{Binding RedoCommand}" InputGesture="Ctrl+Y" IsEnabled="{Binding CanRedo}" ToolTip.Tip="Restore the last undone change.">
+                    <MenuItem.Icon><PathIcon Data="{StaticResource Icon.Redo}"/></MenuItem.Icon>
+                </MenuItem>
+                <Separator/>
+                <MenuItem Header="Cut" x:Name="CutScene" InputGesture="Ctrl+X" ToolTip.Tip="Cut selected platforms and areas.">
+                    <MenuItem.Icon><PathIcon Data="{StaticResource Icon.Cut}"/></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="Copy" x:Name="CopyScene" InputGesture="Ctrl+C" ToolTip.Tip="Copy selected platforms and areas.">
+                    <MenuItem.Icon><PathIcon Data="{StaticResource Icon.Copy}"/></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="Paste" x:Name="PasteScene" InputGesture="Ctrl+V" ToolTip.Tip="Place copies in the center of the preview.">
+                    <MenuItem.Icon><PathIcon Data="{StaticResource Icon.Paste}"/></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="Delete" x:Name="Remove" InputGesture="Delete" ToolTip.Tip="Remove the selection.">
+                    <MenuItem.Icon><PathIcon Data="{StaticResource Icon.Delete}"/></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="Duplicate" x:Name="Copy" InputGesture="Ctrl+D" ToolTip.Tip="Make a copy of the selection.">
+                    <MenuItem.Icon><PathIcon Data="{StaticResource Icon.Duplicate}"/></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="Select All" x:Name="AllScene" InputGesture="Ctrl+A" ToolTip.Tip="Select all platforms and areas.">
+                    <MenuItem.Icon><PathIcon Data="{StaticResource Icon.Rect}"/></MenuItem.Icon>
+                </MenuItem>
+                <Separator/>
+                <MenuItem Header="Move Up" x:Name="Up" ToolTip.Tip="Move this entry earlier in the list.">
+                    <MenuItem.Icon><PathIcon Data="{StaticResource Icon.ArrowUp}"/></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="Move Down" x:Name="Down" ToolTip.Tip="Move this entry later in the list.">
+                    <MenuItem.Icon><PathIcon Data="{StaticResource Icon.ArrowDown}"/></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="Find" x:Name="FindEntry" InputGesture="Ctrl+F" ToolTip.Tip="Search the current library.">
+                    <MenuItem.Icon><PathIcon Data="{StaticResource Icon.Search}"/></MenuItem.Icon>
+                </MenuItem>
+            </MenuItem>
+            <MenuItem>
+                <MenuItem.Header>
+                    <StackPanel Orientation="Horizontal" Spacing="5" Margin="3,1">
+                        <PathIcon Data="{StaticResource Icon.Info}" Width="13" Height="13"/>
+                        <AccessText Text="_About" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </MenuItem.Header>
+                <MenuItem Header="_GitHub" x:Name="GitHub"/>
+                <MenuItem Header="_Credits" x:Name="Credits"/>
+                <MenuItem Header="Check for _Updates..." x:Name="Updates"/>
+                <Separator/>
+                <MenuItem Header="{x:Static vm:EditorViewModel.AppVersion}" IsEnabled="False"/>
             </MenuItem>
         </Menu>
         <Border DockPanel.Dock="Top" Classes="toolbar">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
                     <TextBlock Classes="dim" x:Name="ProjectLabel" Text="{Binding ProjectName}" MaxWidth="160" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ProjectName}" VerticalAlignment="Center"/>
-                    <Button Classes="tool" x:Name="Return" ToolTip.Tip="Return to the project list" Command="{Binding BackCommand}"><StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource Icon.ArrowLeft}" Width="14" Height="14"/><TextBlock x:Name="ReturnLabel" Text="Project Manager" VerticalAlignment="Center"/></StackPanel></Button>
+                    <Button Classes="tool" x:Name="Return" ToolTip.Tip="Return to the project list" Command="{Binding BackCommand}"><StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource Icon.ArrowLeft}" Width="14" Height="14"/><TextBlock x:Name="ReturnLabel" Text="Quit" VerticalAlignment="Center"/></StackPanel></Button>
                 </StackPanel>
                 <WrapPanel ItemSpacing="1" IsEnabled="{Binding Ready}">
                     <Button Classes="tool" x:Name="Undo" ToolTip.Tip="Undo (Ctrl+Z)" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}"><PathIcon Data="{StaticResource Icon.Undo}" Width="14" Height="14"/></Button>
                     <Button Classes="tool" x:Name="Redo" ToolTip.Tip="Redo (Ctrl+Y)" Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo}"><PathIcon Data="{StaticResource Icon.Redo}" Width="14" Height="14"/></Button>
-                    <Button Classes="tool" x:Name="Save" Command="{Binding SaveCommand}" ToolTip.Tip="Save moves.xml (Ctrl+S)"><StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource Icon.Save}" Width="14" Height="14"/><TextBlock Text="{Binding SaveLabel}" VerticalAlignment="Center"/></StackPanel></Button>
-                    <Rectangle Width="1" Margin="5,3" Fill="{DynamicResource AppBorder}"/>
-                    <Button Classes="tool" x:Name="Duplicate" ToolTip.Tip="Duplicate Selection (Ctrl+D)" ><PathIcon Data="{StaticResource Icon.Duplicate}" Width="14" Height="14"/></Button>
-                    <Button Classes="tool" x:Name="Delete" ToolTip.Tip="Delete Selection (Delete)" ><PathIcon Data="{StaticResource Icon.Delete}" Width="14" Height="14"/></Button>
+                    <Button Classes="tool" x:Name="Save" Command="{Binding SaveCommand}" ToolTip.Tip="Save to the project (Ctrl+S)"><StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource Icon.Save}" Width="14" Height="14"/><TextBlock Text="{Binding SaveLabel}" VerticalAlignment="Center"/></StackPanel></Button>
                     <Rectangle Width="1" Margin="5,3" Fill="{DynamicResource AppBorder}"/>
                     <Button Classes="tool" x:Name="AddPlatform" ToolTip.Tip="Add a platform to the preview">
                         <StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource Icon.Platform}" Width="14" Height="14"/><TextBlock Text="Add Platform"/></StackPanel>
                     </Button>
+                    <Button Classes="tool" x:Name="AddArea" ToolTip.Tip="Create an area in the preview scene. Areas are separate from moves.xml.">
+                        <StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource Icon.Area}" Width="14" Height="14"/><TextBlock Text="Add Area"/></StackPanel>
+                    </Button>
+                    <Rectangle Width="1" Margin="5,3" Fill="{DynamicResource AppBorder}"/>
                     <ToggleButton Classes="tool" x:Name="FloorToggle" IsChecked="True" ToolTip.Tip="Keep an infinite floor under the scene. Turn off to allow falls during gameplay.">
                         <StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource Icon.Baseplate}" Width="14" Height="14"/><TextBlock Text="Baseplate"/></StackPanel>
                     </ToggleButton>
-                    <ToggleButton Classes="tool" x:Name="SpawnToggle" ToolTip.Tip="Drag the red X to set where gameplay starts with JumpOff at frame 18.">
+                    <ToggleButton Classes="tool" x:Name="SpawnToggle" ToolTip.Tip="Drag the red X to set where gameplay starts using the selected move and its starting frame.">
                         <StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource Icon.Spawn}" Width="14" Height="14" Foreground="#DC2929"/><TextBlock Text="Custom Spawn"/></StackPanel>
                     </ToggleButton>
                     <Rectangle Width="1" Margin="5,3" Fill="{DynamicResource AppBorder}"/>
-                    <Button Classes="tool" x:Name="FitView" ToolTip.Tip="Show the whole move and all platforms (A)">
+                    <Button Classes="tool" x:Name="FitView" ToolTip.Tip="Show the whole move and all platforms and areas (A)">
                         <StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource Icon.Rect}" Width="14" Height="14"/><TextBlock Text="Fit View"/></StackPanel>
                     </Button>
                     <Button Classes="tool" x:Name="FindRunner" ToolTip.Tip="Center on the runner (F)">
                         <PathIcon Data="{StaticResource Icon.Crosshair}" Width="14" Height="14"/>
                     </Button>
-                    <ToggleButton Classes="tool" x:Name="Nodes" ToolTip.Tip="Hover over a dot for its name. Press N to cycle through all, key nodes and off.">
-                        <StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource Icon.Model}" Width="14" Height="14"/><TextBlock x:Name="NodesLabel" Text="Show Nodes"/></StackPanel>
+                    <Rectangle Width="1" Margin="5,3" Fill="{DynamicResource AppBorder}"/>
+                    <ToggleButton Classes="tool" x:Name="Nodes" ToolTip.Tip="Show velocity, active safety flags and node names. Hover over a dot for its name. Press N to cycle through all, key nodes and off.">
+                        <StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource Icon.Model}" Width="14" Height="14"/><TextBlock x:Name="NodesLabel" Text="Show Debug"/></StackPanel>
                     </ToggleButton>
                     <Rectangle Width="1" Margin="5,3" Fill="{DynamicResource AppBorder}"/>
-                    <ToggleButton Classes="tool" x:Name="Predict" IsChecked="True"
-                                  ToolTip.Tip="Loop a grey preview of the move and its reactions. Hiding it keeps the timeline recording.">
-                        <StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource Icon.Eye}" Width="14" Height="14"/><TextBlock Text="Show Prediction"/></StackPanel>
-                    </ToggleButton>
-                    <StackPanel Orientation="Horizontal" Spacing="5" Margin="5,0" VerticalAlignment="Center"
-                                ToolTip.Tip="How many reactions to follow before restarting. Use 0 for just this move, up to 10.">
-                        <TextBlock Text="Reactions" VerticalAlignment="Center"/>
-                        <TextBox x:Name="ReactionCount" Width="34" Text="1" TextAlignment="Center" MaxLength="2"/>
+                    <StackPanel Orientation="Horizontal">
+                        <ToggleButton Classes="tool" x:Name="Predict" IsChecked="True"
+                                      ToolTip.Tip="Loop a grey preview of the move and its reactions. Hiding it keeps the timeline recording.">
+                            <StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource Icon.Eye}" Width="14" Height="14"/><TextBlock Text="Show Prediction"/></StackPanel>
+                        </ToggleButton>
+                        <StackPanel Orientation="Horizontal" Spacing="5" Margin="5,0" VerticalAlignment="Center"
+                                    ToolTip.Tip="How many reactions to follow before restarting. Use 0 for just this move, up to 10.">
+                            <TextBlock Text="Reactions" VerticalAlignment="Center"/>
+                            <TextBox x:Name="ReactionCount" Width="34" Text="1" TextAlignment="Center" MaxLength="2"/>
+                        </StackPanel>
                     </StackPanel>
                 </WrapPanel>
             </DockPanel>
@@ -105,7 +172,7 @@
                 <ColumnDefinition Width="4"/>
                 <ColumnDefinition Width="*" MinWidth="300"/>
                 <ColumnDefinition Width="4"/>
-                <ColumnDefinition Width="330" MinWidth="296"/>
+                <ColumnDefinition Width="376" MinWidth="320"/>
             </Grid.ColumnDefinitions>
             <Border x:Name="Library" Grid.RowSpan="2" Classes="panel">
                 <DockPanel>
@@ -151,7 +218,7 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="2.1*" MinHeight="156"/>
                     <RowDefinition Height="4"/>
-                    <RowDefinition Height="*" MinHeight="140"/>
+                    <RowDefinition Height="*" MinHeight="180"/>
                 </Grid.RowDefinitions>
                 <Border Classes="panel">
                     <DockPanel>
@@ -174,7 +241,7 @@
                         <Grid ClipToBounds="True">
                             <c:MovesPreview x:Name="Preview" Focusable="True" ClipToBounds="True"/>
                             <Border IsHitTestVisible="False" Background="#DAFFFFFF" Padding="7,3" Margin="8" HorizontalAlignment="Left" VerticalAlignment="Top" CornerRadius="2">
-                                <TextBlock FontFamily="avares://Vectorier.Core/Assets/Game/Fonts#Play" x:Name="Heading" Foreground="#203348"/>
+                                <TextBlock FontFamily="avares://Vectorier.Core/Assets/Game/Fonts#Play" x:Name="Heading" TextWrapping="Wrap" Foreground="#203348"/>
                             </Border>
                             <Border IsHitTestVisible="False" Background="#DE17212A" Padding="8,4" Margin="8" HorizontalAlignment="Center" VerticalAlignment="Bottom"
                                     IsVisible="{Binding Playing}" CornerRadius="3">
@@ -192,7 +259,7 @@
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="5" Margin="4,3,0,3">
                                     <TextBlock Text="Start" VerticalAlignment="Center" ToolTip.Tip="First frame of the selected move"/>
                                     <TextBox x:Name="RangeStart" Width="48" TextAlignment="Center" ToolTip.Tip="First frame to play. Press Enter to apply."/>
-                                    <TextBlock Text="End" VerticalAlignment="Center" Margin="5,0,0,0" ToolTip.Tip="Last frame of the selected move"/>
+                                    <TextBlock Text="On End" VerticalAlignment="Center" Margin="5,0,0,0" ToolTip.Tip="Last frame of the selected move"/>
                                     <TextBox x:Name="RangeEnd" Width="48" TextAlignment="Center" ToolTip.Tip="Last frame to play before looping or reacting. Press Enter to apply."/>
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Spacing="6">
@@ -223,6 +290,11 @@
                                         Margin="4,-10" VerticalAlignment="Center" ToolTip.Tip="Zoom the timeline around the playhead (Ctrl + wheel)"/>
                             </Grid>
                         </Border>
+                        <DockPanel DockPanel.Dock="Top" Margin="8,3" IsVisible="{Binding #PreviewSource.IsVisible}">
+                            <TextBlock Text="Start from" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <Border x:Name="PreviewSource" HorizontalAlignment="Stretch" MinWidth="112" IsVisible="False"
+                                      ToolTip.Tip="Start this move on its own or replay an incoming reaction to carry over the runner’s pose and speed."/>
+                        </DockPanel>
                         <c:MovesTimeline x:Name="Timeline" Focusable="True" ClipToBounds="True"/>
                     </DockPanel>
                 </Border>
@@ -239,7 +311,7 @@
                             <Button Classes="tool" x:Name="Back" ToolTip.Tip="Go back" DockPanel.Dock="Left"><PathIcon Data="{StaticResource Icon.ArrowLeft}" Width="14" Height="14"/></Button>
                             <Button Classes="tool" x:Name="ToMove" ToolTip.Tip="Return to the preview move" DockPanel.Dock="Right"><PathIcon Data="{StaticResource Icon.RunFast}" Width="14" Height="14"/></Button>
                             <PathIcon x:Name="TitleIcon" IsVisible="False" Margin="8,0,0,0" Foreground="{DynamicResource AppAccent}"/>
-                            <TextBlock x:Name="Title" Margin="8,0,4,0" ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}" Classes="header" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="Title" Margin="8,6,8,6" ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}" Classes="header" TextWrapping="Wrap" VerticalAlignment="Center"/>
                         </DockPanel>
                     </Border>
                     <ScrollViewer x:Name="Details">

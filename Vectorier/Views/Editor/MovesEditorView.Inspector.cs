@@ -25,21 +25,49 @@ public partial class MovesEditorView
     private static TextBlock Note(string text) => new()
         { Text = text, Classes = { "dim" }, TextWrapping = TextWrapping.Wrap, FontSize = 11 };
 
+    private static readonly Geometry DetectorHIcon = Geometry.Parse("M0,0 H3 V5 H9 V0 H12 V14 H9 V8 H3 V14 H0 Z");
+    private static readonly Geometry DetectorVIcon = Geometry.Parse("M0,0 H3 L6,10 L9,0 H12 L7.5,14 H4.5 Z");
+
+    private static void SetGlyph(PathIcon icon, string name)
+    {
+        icon.Data = name switch
+        {
+            "DetectorH" => DetectorHIcon,
+            "DetectorV" => DetectorVIcon,
+            _ => Application.Current?.FindResource("Icon." + name) as Geometry
+        };
+    }
+
     private static PathIcon Glyph(string name, double size = 14)
     {
         var icon = new PathIcon { Width = size, Height = size };
-        icon.Bind(PathIcon.DataProperty, icon.GetResourceObservable("Icon." + name));
+        SetGlyph(icon, name);
         return icon;
     }
 
-    private static string? Direction(XElement node) =>
-        node.Name == "Keys" && (string?)node.Attribute("Key") is { } key && Keys.Contains(key) ? "Arrow" + key : null;
+    private static string? EventIcon(string name) => name switch
+    {
+        "DetectorH" or "DetectorV" => name,
+        "Keys" => "Key", "OnEnd" => "SkipEnd", "OnFrame" => "Timeline",
+        "OnCollision" => "Object", "OnArea" => "Area", "OnTrigger" => "Trigger",
+        "Width" or "DeltaX" => "ArrowRight", "Height" or "DeltaY" => "ArrowDown",
+        "VelosityX" or "VelosityY" => "RunFast",
+        _ => null
+    };
+
+    private static string? Direction(XElement node)
+    {
+        if (IsReaction(node)) return "RunFast";
+        if (node.Name == "Keys" && (string?)node.Attribute("Key") is { } key && Keys.Contains(key)) return "Arrow" + key;
+        return IsEvent(node) || node.Parent != null && IsReaction(node.Parent) ? EventIcon(node.Name.LocalName) : null;
+    }
 
     private void UpdateTitleIcon(XElement node)
     {
         var icon = Direction(node);
         TitleIcon.IsVisible = icon != null;
-        TitleIcon.Data = icon == null ? null : this.FindResource("Icon." + icon) as Geometry;
+        TitleIcon.Width = TitleIcon.Height = 14;
+        if (icon != null) SetGlyph(TitleIcon, icon);
     }
 
     private static Button CommandButton(string label, bool picker = false, string? icon = null)
@@ -72,7 +100,7 @@ public partial class MovesEditorView
             DockPanel.SetDock(more, Dock.Right);
             panel.Children.Add(more);
         }
-        panel.Children.Add(new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis });
+        panel.Children.Add(new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap });
         button.Content = panel;
         AutomationProperties.SetName(button, label);
         return button;
@@ -87,13 +115,22 @@ public partial class MovesEditorView
 
     private static Grid Row(XElement node, string name, Control control)
     {
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions(name is "Key" or "Sides" ? "72,*" : "112,*"), Classes = { "field" }, ColumnSpacing = 4 };
-        var label = new TextBlock { Text = Friendly(name), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        string columns = name switch { "Key" => "Auto,*", "Sides" => "72,*", _ => "112,*" };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions(columns), Classes = { "field" }, ColumnSpacing = 4 };
+        var label = new TextBlock { Text = Friendly(name), TextTrimming = TextTrimming.None,
+            TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
         Tip(label, Help(node, name));
         Tip(control, Help(node, name));
-        grid.Children.Add(label);
+        if (name == "Key")
+        {
+            var divider = new Border { Child = label, BorderThickness = new Thickness(0, 0, 1, 0),
+                Padding = new Thickness(0, 0, 10, 0), Margin = new Thickness(0, 4, 3, 4) };
+            divider.Bind(Border.BorderBrushProperty, divider.GetResourceObservable("AppBorderStrong"));
+            grid.Children.Add(divider);
+        }
+        else grid.Children.Add(label);
         Grid.SetColumn(control, 1);
-        control.HorizontalAlignment = HorizontalAlignment.Stretch;
+        if (name != "Key") control.HorizontalAlignment = HorizontalAlignment.Stretch;
         grid.Children.Add(control);
         return grid;
     }
@@ -137,7 +174,7 @@ public partial class MovesEditorView
         DockPanel.SetDock(arrow, Dock.Right);
         panel.Children.Add(arrow);
         var lines = new StackPanel { Spacing = 2 };
-        lines.Children.Add(new TextBlock { Text = text, TextTrimming = TextTrimming.CharacterEllipsis });
+        lines.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap });
         if (!string.IsNullOrEmpty(detail)) lines.Children.Add(Note(detail));
         panel.Children.Add(lines);
         button.Content = panel;
@@ -152,19 +189,34 @@ public partial class MovesEditorView
         button.Click += (_, _) =>
         {
             var flyout = new Flyout();
-            var panel = new StackPanel { Width = 235, Spacing = 4 };
+            var panel = new StackPanel { MinWidth = 235, MaxWidth = 440, Spacing = 4 };
             var search = Tip(new Controls.SearchBox { PlaceholderText = "Filter…" }, "Type part of the name to find it.");
             var list = new ListBox { MaxHeight = 260 };
+            ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
             var empty = Note("No matches");
             var options = values.Distinct().ToArray();
             var first = (pinned ?? []).Intersect(options).ToArray();
             if (first.Length > 0) options = first.Concat(options.Except(first)).ToArray();
+            ListBoxItem Option(string key)
+            {
+                string label = friendly ? Friendly(key) : key;
+                var line = new DockPanel();
+                if (friendly && EventIcon(key) is { } icon)
+                {
+                    var glyph = Glyph(icon);
+                    glyph.Margin = new Thickness(0, 0, 8, 0);
+                    line.Children.Add(glyph);
+                }
+                line.Children.Add(new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap });
+                var item = new ListBoxItem { Content = line, Tag = key, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+                AutomationProperties.SetName(item, label);
+                return Tip(item, description?.Invoke(key) ?? label);
+            }
             void Filter()
             {
                 var items = options.Where(s => (friendly ? Friendly(s) : s)
                     .Contains(search.Text ?? "", StringComparison.OrdinalIgnoreCase))
-                    .Select(s => Tip(new ListBoxItem { Content = friendly ? Friendly(s) : s, Tag = s },
-                        description?.Invoke(s) ?? (friendly ? Friendly(s) : s))).ToArray();
+                    .Select(Option).ToArray();
                 int split = items.TakeWhile(item => first.Contains(item.Tag as string)).Count();
                 if (split > 0 && split < items.Length)
                 {
@@ -228,19 +280,29 @@ public partial class MovesEditorView
 
         if (node != Vm.Entry)
         {
-            var path = new WrapPanel();
-            foreach (var parent in node.Ancestors().Reverse().SkipWhile(x => x != Vm.Entry).Where(x => x.Name != "Reactions"))
+            var path = new WrapPanel { LineSpacing = 2, Margin = new Thickness(0, 1, 0, 2) };
+            foreach (var parent in node.AncestorsAndSelf().Reverse().SkipWhile(x => x != Vm.Entry).Where(x => x.Name != "Reactions"))
             {
+                if (parent != Vm.Entry) path.Children.Add(Glyph("ChevronRight", 9));
+                if (parent == node)
+                {
+                    var current = new DockPanel { Margin = new Thickness(7, 5), VerticalAlignment = VerticalAlignment.Center };
+                    if (Direction(parent) is { } icon)
+                    {
+                        var glyph = Glyph(icon);
+                        glyph.Margin = new Thickness(0, 0, 6, 0);
+                        current.Children.Add(glyph);
+                    }
+                    current.Children.Add(new TextBlock { Text = Caption(node), TextWrapping = TextWrapping.Wrap });
+                    path.Children.Add(current);
+                    continue;
+                }
                 var link = ActionButton(Caption(parent), () => Open(parent), Direction(parent));
                 link.Classes.Add("tool");
                 path.Children.Add(Tip(link, "Return to " + Caption(parent)));
-                path.Children.Add(Glyph("ChevronRight", 9));
             }
-            path.Children.Add(new TextBlock { Text = Caption(node), Margin = new Thickness(6, 0, 0, 0), TextWrapping = TextWrapping.Wrap });
             Fields.Children.Add(path);
             Divider(0);
-            if (Vm.Entry.Name.LocalName is "EventGroup" or "ReactionGroup")
-                Fields.Children.Add(Note(GroupUsage(Vm.Entry, References(Vm.Entry).Length)));
         }
         if (move)
         {
@@ -262,7 +324,6 @@ public partial class MovesEditorView
         {
             Field("Name");
             var links = References(node);
-            Fields.Children.Add(Note(GroupUsage(node, links.Length)));
             if (links.Length > 0)
             {
                 var targets = links.Select((x, i) => (Name: $"{i + 1}. {EntryName(x.AncestorsAndSelf().First(n => n.Parent?.Parent == Vm.Document.Root))} · {Caption(x)}", Node: x)).ToArray();
@@ -278,7 +339,11 @@ public partial class MovesEditorView
         }
         if (evt)
         {
-            if (node.Name == "Keys") Field("Key");
+            if (node.Name == "Keys")
+            {
+                Field("Key");
+                Field("PressType");
+            }
             if (node.Name == "OnFrame") Field("Frame");
             if (node.Name.LocalName is "DetectorH" or "DetectorV") Field("Type");
             if (node.Name == "OnCollision") Field("Types");
@@ -286,18 +351,18 @@ public partial class MovesEditorView
         if (reaction)
         {
             var target = Vm.Document.Moves.Element(node.Name);
-            Fields.Children.Add(Row(node, "Target", Picker(node.Name.LocalName, Vm.Document.Moves.Elements().Select(EntryName).Append("Death"), Vm.Rename)));
-            if (target != null) Link("Open " + target.Name.LocalName, target);
+            var selector = Picker(node.Name.LocalName, Vm.Document.Moves.Elements().Select(EntryName).Append("Death"), Vm.Rename);
+            Fields.Children.Add(Row(node, "Reaction", selector));
+            if (target != null) ReactionPreview(node, target);
+            Divider();
             Field("FirstFrame");
             Field("Priority");
             Checks("Reverse");
         }
         if (IsReaction(node.Parent!))
         {
-            Field("Type");
-            Field("Corner");
-            Field("Min");
-            Field("Max");
+            ConditionInspector(node, Field);
+            return;
         }
 
         if (interval || evt && node.Name.LocalName is "Keys" or "DetectorH" or "DetectorV" or "OnEnd")
@@ -337,17 +402,24 @@ public partial class MovesEditorView
             bool events = interval || node.Name == "EventGroup";
             string kind = move ? "Interval" : events ? "Event" : reaction ? "Condition" : "Reaction";
             var add = move ? ActionButton("+  Add Interval", () => Vm.Add(node, "Interval"))
-                : Picker("+  Add " + kind, Vm.Document.Children(node), name => Vm.Add(node, name), events || reaction);
-            Section((node.Attribute("Groups") != null ? "Local " : "") + kind + "s", Tip(add, kind switch
+                : Picker("+  Add " + kind, Vm.Document.Children(node), name => Vm.Add(node, name), events || reaction,
+                    key => events || reaction ? Help(node, key) : "Start " + key + " when this reaction wins.");
+            Section(kind + "s", Tip(add, kind switch
             {
                 "Interval" => "Start an interval at the playhead. Drag its ends on the timeline.",
                 "Event" => "Choose what can trigger a reaction.",
                 "Reaction" => "Choose the move to play when this event happens.",
                 _ => "Choose a condition the runner must meet for this reaction."
             }));
+            if (reaction) ConditionPrompt(add);
             var children = evt ? node.Element("Reactions")?.Elements() ?? [] : node.Elements();
             foreach (var child in children.Where(c => c.Name != "Sound" && c.Name != "Reactions"))
             {
+                if (reaction)
+                {
+                    ConditionLink(child);
+                    continue;
+                }
                 string? detail = null;
                 if (IsEvent(child)) detail = EventSummary(child);
                 else if (child.Name == "Interval")
@@ -387,24 +459,17 @@ public partial class MovesEditorView
                 "ConditionlessPlatformBoundV", "ConditionlessPlatformBoundC"];
         if (IsReaction(node))
             return ["CornerCling", "CornerClingH", "CornerClingV", "SafeH", "SafeV", "Mirror", "OnEndTrigger",
-                "PivotNode", "TriggerName", "AreaName", "Sides", "SlopeH", "SlopeV", "NodesWI", "InsideH", "InsideV"];
+                "PivotNode", "AreaName", "Sides", "SlopeH", "SlopeV", "NodesWI", "InsideH", "InsideV"];
         return [];
     }
 
     private static string DefaultValue(string key) => key switch
     {
         "PivotNode" or "NodesWI" => "DetectorH",
-        "TriggerName" or "AreaName" or "ItemName" => "",
+        "AreaName" or "ItemName" => "",
         "Action" => "1",
         _ => Flags.Contains(key) ? "1" : "0"
     };
-
-    private static string GroupUsage(XElement group, int count)
-    {
-        if (count == 0) return "This group is currently unused.";
-        string kind = group.Name == "EventGroup" ? "interval" : "event";
-        return count == 1 ? $"Used by one {kind}." : $"Shared group · Changes affect all {count} {kind}s.";
-    }
 
     private XElement[] References(XElement group) => Vm.Document.Root.Descendants()
         .Where(x => (x.Name == "Interval") == (group.Name == "EventGroup")
@@ -456,13 +521,6 @@ public partial class MovesEditorView
             foreach (var item in events.Take(4))
                 Link(Caption(item), item, EventSummary(item));
             if (events.Length > 4) Link($"View all {events.Length} events", group);
-            if (group.Name == "ReactionGroup")
-            {
-                var reactions = group.Elements().Select(EntryName).ToArray();
-                string summary = string.Join(", ", reactions.Take(4));
-                if (reactions.Length > 4) summary += $" +{reactions.Length - 4}";
-                if (summary.Length > 0) Fields.Children.Add(Note(summary));
-            }
         }
     }
 
@@ -485,7 +543,7 @@ public partial class MovesEditorView
     {
         var box = TextField(value, text =>
         {
-            bool whole = name is "Frame" or "FirstFrame" or "ItemID" or "PressType" or "Trick" or "Type" or "SubType";
+            bool whole = name is "Frame" or "FirstFrame" or "ItemID" or "Trick" or "Type" or "SubType";
             if (whole)
             {
                 if (int.TryParse(text, out int number) && number >= 0)
@@ -558,7 +616,7 @@ public partial class MovesEditorView
         }
         if (name == "Key")
         {
-            var keys = new UniformGrid { Columns = 4, MaxWidth = 180, HorizontalAlignment = HorizontalAlignment.Left };
+            var keys = new UniformGrid { Columns = 4, MaxWidth = 168, HorizontalAlignment = HorizontalAlignment.Left };
             foreach (string key in Keys)
             {
                 var button = new ToggleButton
@@ -567,17 +625,35 @@ public partial class MovesEditorView
                     Margin = new Thickness(1), MinHeight = 30, HorizontalAlignment = HorizontalAlignment.Stretch,
                     HorizontalContentAlignment = HorizontalAlignment.Center
                 };
+                button.Bind(BorderBrushProperty, button.GetResourceObservable("AppBorder"));
                 AutomationProperties.SetName(button, key);
-                ToolTip.SetTip(button, key);
+                ToolTip.SetTip(button, key is "Left" or "Right"
+                    ? $"Use {key} when facing right. The opposite key applies when facing left."
+                    : $"Use the {key} arrow to trigger this event.");
                 button.Click += (_, _) => { button.IsChecked = true; if (key != value) Set(key); };
                 keys.Children.Add(button);
             }
-            return keys;
+            if (Keys.Contains(value)) return keys;
+            var legacy = new StackPanel { Spacing = 3 };
+            legacy.Children.Add(keys);
+            legacy.Children.Add(Note($"Key “{value}” has no arrow assigned."));
+            return legacy;
         }
+        // AnimationEventKey only reads Key. The stock Gadgets group also stores PressType="1".
+        if (name == "PressType")
+            return Choice(attribute?.Value ?? "0", ["Default", "Legacy (1)"], 0,
+                text => Vm.SetValues(node, (name, text == "0" ? null : text)),
+                ["Save only the key. Vector uses the same input behavior for every key event.",
+                 "Keep the flag used by Gadgets in the original moves file. Vector ignores it."]);
         if (name == "Type" && node.Name.LocalName is "DetectorH" or "DetectorV")
-            return Choice(attribute?.Value ?? "0", ["None", "Collision", "No Collision"], 0, Set);
+            return Choice(attribute?.Value ?? "0", ["None", "Collision", "No Collision"], 0, Set,
+                [$"No filter. Check reactions when {node.Name} touches or leaves a platform.",
+                 $"Check reactions when {node.Name} first touches a platform.",
+                 $"Check reactions when {node.Name} leaves a platform, such as when running off an edge."]);
         if (name is "InsideH" or "InsideV")
-            return Choice(value, ["No Collision", "Collision"], 0, Set);
+            return Choice(value, ["No Collision", "Collision"], 0, Set,
+                [$"Allow this reaction only while Detector{name[^1]} is clear of all platforms.",
+                 $"Allow this reaction only while Detector{name[^1]} is touching a platform."]);
         if (name == "NodesWI" && Vm.Model != null)
         {
             var nodes = value.Split('|', StringSplitOptions.RemoveEmptyEntries);
@@ -593,7 +669,7 @@ public partial class MovesEditorView
                 remove.Classes.Add("tool");
                 DockPanel.SetDock(remove, Dock.Right);
                 row.Children.Add(Tip(remove, "Remove " + item));
-                row.Children.Add(new TextBlock { Text = item, VerticalAlignment = VerticalAlignment.Center });
+                row.Children.Add(new TextBlock { Text = item, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
                 stack.Children.Add(row);
             }
             stack.Children.Add(Picker("+  Add Node", Vm.Model.NodeNamesOrdered.Except(nodes),
@@ -602,12 +678,15 @@ public partial class MovesEditorView
         }
         if (name is "Types" or "Sides" or "Action" or "SlopeH" or "SlopeV")
         {
-            Panel choices = name is "Types" or "Sides"
-                ? new UniformGrid { Columns = 2 }
-                : new WrapPanel { ItemSpacing = 3, LineSpacing = 3 };
+            Panel choices = name switch
+            {
+                "Types" => new UniformGrid { Columns = 1 },
+                "Sides" => new UniformGrid { Columns = 2 },
+                _ => new WrapPanel { ItemSpacing = 3, LineSpacing = 3 }
+            };
             string[] options = name switch
             {
-                "Types" => ["Platform", "Model", "Animated"],
+                "Types" => CollisionTypes,
                 "Sides" => ["Top", "Right", "Bottom", "Left"],
                 "SlopeH" or "SlopeV" => ["Flat", "Uphill", "Downhill"],
                 _ => ["1", "2", "3", "4"]
@@ -624,14 +703,24 @@ public partial class MovesEditorView
             for (int i = 0; i < options.Length; i++)
             {
                 string id = (i + offset).ToString();
-                var toggle = new ToggleButton { Content = options[i], IsChecked = current.Contains(id), Classes = { "tool" } };
+                var label = new TextBlock { Text = options[i], TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
+                var toggle = new ToggleButton { Content = label, IsChecked = current.Contains(id), Classes = { "tool" } };
+                AutomationProperties.SetName(toggle, options[i]);
                 toggle.Bind(BorderBrushProperty, toggle.GetResourceObservable("AppBorder"));
                 toggle.Click += (_, _) =>
                 {
                     if (!current.Remove(id)) current.Add(id);
                     Vm.SetValues(node, (name, current.Count == 0 ? null : string.Join("|", current)));
                 };
-                choices.Children.Add(Tip(toggle, "Toggle " + options[i]));
+                choices.Children.Add(Tip(toggle, name switch
+                {
+                    "Types" when i == 0 => "React when the runner’s body hits a platform.",
+                    "Types" when i == 1 => "React when the runner hits a model driven by physics.",
+                    "Types" => "React to animated and static models. Vector groups both under the same collision type.",
+                    "Sides" => $"Allow contact with the {options[i].ToLowerInvariant()} edge. Left and right swap when facing left.",
+                    "SlopeH" or "SlopeV" => $"Allow {options[i].ToLowerInvariant()} platforms at Detector{name[^1]}, relative to the runner’s direction.",
+                    _ => "Keep this action number in the file. Any action enables tutorial prompts."
+                }));
             }
             if (choices is UniformGrid)
             {
@@ -653,18 +742,20 @@ public partial class MovesEditorView
             string[] values = ["H", "V", "C"];
             string[] labels = ["DetectorH", "DetectorV", "Collision"];
             int index = Array.IndexOf(values, value);
-            return Picker(index < 0 ? value : labels[index], labels, text => Set(values[Array.IndexOf(labels, text)]));
+            return Picker(index < 0 ? value : labels[index], labels, text => Set(values[Array.IndexOf(labels, text)]),
+                description: source => source == "Collision" ? "Use the point where the runner’s body hits the platform."
+                    : $"Use the position of {source} and the platform it touches.");
         }
-        if (name is "Corner" or "CornerClingH" or "CornerClingV")
+        if (name is "CornerClingH" or "CornerClingV")
         {
-            string[] corners = ["Any", "Top Left", "Top Right", "Bottom Right", "Bottom Left"];
-            return Picker(corners[Math.Clamp(Number(node, name, -1) + 1, 0, 4)], corners,
-                text => Set((Array.IndexOf(corners, text) - 1).ToString()));
+            string[] corners = ["Top Left", "Top Right", "Bottom Right", "Bottom Left"];
+            int index = Number(node, name, -1);
+            return Picker(index is >= 0 and <= 3 ? corners[index] : "Select Corner", corners,
+                text => Set(Array.IndexOf(corners, text).ToString(CultureInfo.InvariantCulture)),
+                description: corner => $"Snap Detector{name[^1]} to the {corner.ToLowerInvariant()} corner when this reaction starts.");
         }
-        if (name is "Name" or "TriggerName" or "ItemName" or "AreaName")
+        if (name is "Name" or "ItemName" or "AreaName")
             return TextField(value, Set);
-        if (name is "Min" or "Max" && attribute == null)
-            return ActionButton("+  Set Limit", () => Set("0"));
         if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) || !double.IsFinite(n))
             return TextField(value, Set);
         double limit = Math.Max(name switch
@@ -687,14 +778,6 @@ public partial class MovesEditorView
         Control readout = name == "MidFrames"
             ? new TextBlock { Text = value, MinWidth = 30, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center }
             : SliderField(node, name, value, Set);
-        if (name is "Min" or "Max" && attribute != null)
-        {
-            var remove = ActionButton("×", () => Vm.Edit(attribute.Remove));
-            remove.Classes.Add("tool");
-            Tip(remove, "Remove this limit.");
-            DockPanel.SetDock(remove, Dock.Right);
-            panel.Children.Add(remove);
-        }
         DockPanel.SetDock(readout, Dock.Right);
         panel.Children.Add(readout);
         // Keep the full slider template but trim the empty space around its thumb.

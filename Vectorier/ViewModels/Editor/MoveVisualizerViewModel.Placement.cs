@@ -267,8 +267,8 @@ public partial class MoveVisualizerViewModel
                 .Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase).Cast<string>().ToArray();
             bool Matches(XElement e, string attr) => (string?)e.Attribute(attr) is { } v && !string.IsNullOrWhiteSpace(v) &&
                                                       candidates.Any(c => string.Equals(v, c, StringComparison.OrdinalIgnoreCase));
-            var reaction = group.Elements().FirstOrDefault(e => Matches(e, "TriggerName") || Matches(e, "AreaName"))
-                           ?? throw new InvalidDataException($"Could not find a TrickGroup entry with TriggerName or AreaName matching: {string.Join(", ", candidates)}");
+            var reaction = group.Elements().FirstOrDefault(e => Matches(e, e.Attribute("AreaName") == null ? "TriggerName" : "AreaName"))
+                           ?? throw new InvalidDataException($"Could not find a TrickGroup entry with AreaName matching: {string.Join(", ", candidates)}");
             string moveName = reaction.Name.LocalName;
             var move = FindMove(root!, moveName) ?? throw new InvalidDataException($"Could not find <Moves><{moveName} ... /> in moves.xml.");
             string? fileName = (string?)move.Attribute("FileName");

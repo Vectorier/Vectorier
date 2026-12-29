@@ -390,7 +390,7 @@ public class ControllerAnimations
         }
     }
 
-    private void PlayReaction(AnimationReaction reaction, AnimationEventType type, string data = null)
+    internal void PlayReaction(AnimationReaction reaction, AnimationEventType type, string data = null)
     {
         if (reaction == null)
         {

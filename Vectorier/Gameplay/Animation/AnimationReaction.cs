@@ -20,7 +20,7 @@ public class AnimationReaction
 
     private readonly List<int> _slopeV = new List<int>();
 
-    private readonly int _triggerNameHash;
+    private readonly int _areaNameHash;
 
     private static System.Random _random;
 
@@ -74,7 +74,7 @@ public class AnimationReaction
 
     public float InsideV { get; set; }
 
-    public string TriggerName { get; }
+    public string AreaName { get; }
 
     public List<string> NodesWi { get; set; }
 
@@ -140,16 +140,8 @@ public class AnimationReaction
         Mirror = node.Attributes["Mirror"].ParseBool();
         OnEndTrigger = node.Attributes["OnEndTrigger"].ParseBool();
         PivotNode = node.Attributes["PivotNode"].ParseString();
-        if (node.Attributes["TriggerName"] != null)
-        {
-            TriggerName = node.Attributes["TriggerName"].Value;
-            _triggerNameHash = TriggerName.GetHashCode();
-        }
-        if (node.Attributes["AreaName"] != null)
-        {
-            TriggerName = node.Attributes["AreaName"].Value;
-            _triggerNameHash = TriggerName.GetHashCode();
-        }
+        AreaName = (node.Attributes["AreaName"] ?? node.Attributes["TriggerName"])?.Value;
+        if (AreaName != null) _areaNameHash = AreaName.GetHashCode();
         if (node.Attributes["Sides"] != null)
         {
             string[] sides = node.Attributes["Sides"].Value.Split('|');
@@ -191,7 +183,7 @@ public class AnimationReaction
 
     public bool CheckNameHash(int hash)
     {
-        return _triggerNameHash == hash;
+        return _areaNameHash == hash;
     }
 
     public static bool IsTriggerType(AnimationReaction reaction, AreaRunner area, ModelHuman model)
@@ -241,7 +233,7 @@ public class AnimationReaction
     {
         for (int num = Reactions.Count - 1; num >= 0; num--)
         {
-            if (Reactions[num].TriggerName != null)
+            if (Reactions[num].AreaName != null)
             {
                 bool flag = false;
                 foreach (AreaRunner p_area in Areas)

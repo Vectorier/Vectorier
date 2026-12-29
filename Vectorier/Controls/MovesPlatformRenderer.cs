@@ -10,7 +10,7 @@ internal static class MovesPlatformRenderer
     public static void DrawBackground(DrawingContext context, Size size) =>
         context.FillRectangle(SceneView.CanvasBackground, new Rect(size));
 
-    public static Rect Draw(DrawingContext context, PlatformElement platform, Point origin, double scale, bool selected = false)
+    public static Rect Draw(DrawingContext context, SceneElement platform, Point origin, double scale, bool selected = false)
     {
         var matrix = new Matrix(scale, 0, 0, scale, origin.X, origin.Y);
         return SceneRenderer.DrawMovePlatform(context, platform, matrix, selected);
@@ -25,10 +25,11 @@ public partial class SceneView
 public partial class SceneRenderer
 {
     // The moves preview has no level document, but its platforms use the same collision overlay.
-    internal static Rect DrawMovePlatform(DrawingContext context, PlatformElement platform, Matrix matrix, bool selected)
+    internal static Rect DrawMovePlatform(DrawingContext context, SceneElement platform, Matrix matrix, bool selected)
     {
         var bounds = ScreenRect(platform, platform.ParentWorldPosition, matrix);
-        DrawBox(context, bounds, CollisionFill, EditorPreferences.ShowPlatformOutline ? CollisionOutline : null);
+        if (platform is AreaElement) DrawBox(context, bounds, AreaFill, AreaOutline);
+        else DrawBox(context, bounds, CollisionFill, EditorPreferences.ShowPlatformOutline ? CollisionOutline : null);
         if (selected)
         {
             if (bounds.Width < 4 && bounds.Height < 4)

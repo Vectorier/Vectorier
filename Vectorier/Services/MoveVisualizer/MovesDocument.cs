@@ -39,7 +39,14 @@ public sealed class MovesDocument
         Root = document.Element("root") ?? throw new InvalidDataException("Expected <root> in moves.xml.");
         if (Root.Element("Moves") == null)
             throw new InvalidDataException("Missing <Moves> in moves.xml.");
-        _saved = _current = Encode();
+        _saved = Encode();
+        foreach (var legacy in Root.Descendants().Attributes("TriggerName").ToList())
+        {
+            var owner = legacy.Parent!;
+            if (owner.Attribute("AreaName") == null) owner.SetAttributeValue("AreaName", legacy.Value);
+            legacy.Remove();
+        }
+        _current = Encode();
     }
 
     private byte[] Encode()
@@ -48,6 +55,8 @@ public sealed class MovesDocument
         Root.Document!.Save(stream);
         return stream.ToArray();
     }
+
+    internal void UseSavedVersionOf(MovesDocument project) => _saved = project._saved;
 
     public void MarkSaved(byte[] data) => _saved = data;
 

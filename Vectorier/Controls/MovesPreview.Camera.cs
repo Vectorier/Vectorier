@@ -120,7 +120,7 @@ public sealed partial class MovesPreview
             runner.Y - Math.Clamp(runner.Y, dy, Bounds.Height - dy)) / _scale;
     }
 
-    private bool DraggingItem => _gesture is Gesture.Move or Gesture.Resize or Gesture.Spawn or Gesture.Marquee || _held != Handle.None;
+    private bool DraggingItem => _gesture is Gesture.Move or Gesture.Resize or Gesture.Spawn or Gesture.Marquee or Gesture.Limit || _held != Handle.None;
 
     private bool _zoomUseY;
 

@@ -24,6 +24,8 @@ public partial class MovesEditorView : UserControl
     private readonly Stack<XElement> _history = new();
     private XElement[] _entries = [];
     private XElement? _shown;
+    private Services.MoveVisualizer.MovesDocument? _shownDocument;
+    private bool _sceneFocused;
     private string _section = "Moves";
     private bool _refreshing;
     private bool _active;
@@ -86,12 +88,9 @@ public partial class MovesEditorView : UserControl
         SetupNumber(RangeStart, () => Vm.First, n => SetRange(true, n));
         SetupNumber(RangeEnd, () => Vm.Last, n => SetRange(false, n));
         Play.Click += async (_, _) => await TestAsync();
-        Test.Click += async (_, _) => await TestAsync();
         Pause.Click += (_, _) => Toggle();
         Start.Click += (_, _) => Toggle();
-        TogglePlay.Click += (_, _) => Toggle();
         Stop.Click += (_, _) => Vm.Stop();
-        EndTest.Click += (_, _) => Vm.Stop();
         Previous.Click += (_, _) => Vm.Scrub(Vm.Frame - 1);
         Step.Click += (_, _) => StepFrame();
         Loop.IsCheckedChanged += (_, _) => Vm.Loop = Loop.IsChecked == true;
@@ -115,7 +114,20 @@ public partial class MovesEditorView : UserControl
         AddPlatform.Click += (_, _) => Preview.AddPlatform();
         FitView.Click += (_, _) => Preview.FitView();
         FindRunner.Click += (_, _) => Preview.FrameRunner();
-        Preview.SelectionChanged += Redraw;
+        Preview.SelectionChanged += SceneSelectionChanged;
+        Preview.GotFocus += (_, _) => _sceneFocused = true;
+        Timeline.GotFocus += (_, _) => _sceneFocused = false;
+        Library.GotFocus += (_, _) => _sceneFocused = false;
+        Inspector.GotFocus += (_, _) => _sceneFocused = false;
+        AddArea.Click += (_, _) => Preview.AddArea();
+        CutScene.Click += (_, _) => { Preview.CopyPlatforms(); Preview.RemovePlatform(); };
+        CopyScene.Click += (_, _) => { Preview.CopyPlatforms(); Redraw(); };
+        PasteScene.Click += (_, _) => Preview.PastePlatforms();
+        AllScene.Click += (_, _) => Preview.SelectAllPlatforms();
+        FindEntry.Click += (_, _) => FindInLibrary();
+        Credits.Click += async (_, _) => await EditorView.ShowCreditsAsync();
+        GitHub.Click += async (_, _) => await EditorView.OpenGitHubAsync(this);
+        Updates.Click += async (_, _) => await UpdateChecker.CheckNowAsync();
         FloorToggle.Click += (_, _) =>
         {
             Vm.Stop();
@@ -166,8 +178,6 @@ public partial class MovesEditorView : UserControl
         Back.Click += (_, _) => NavigateBack();
         ToMove.Click += (_, _) => { if (Vm.Move != null) Open(Vm.Move); };
         Copy.Click += (_, _) => DuplicateSelected();
-        Duplicate.Click += (_, _) => DuplicateSelected();
-        Delete.Click += async (_, _) => await DeleteSelected();
         Remove.Click += async (_, _) => await DeleteSelected();
         Up.Click += (_, _) => Vm.Reorder(false);
         Down.Click += (_, _) => Vm.Reorder(true);
@@ -204,14 +214,14 @@ public partial class MovesEditorView : UserControl
         HintBar.IsVisible = Bounds.Height >= 540;
 
         // Share the side panel on small windows so the canvas stays usable.
-        bool narrow = Bounds.Width < 1000;
+        bool narrow = Bounds.Width < 1050;
         var columns = Workspace.ColumnDefinitions;
         columns[0].MinWidth = narrow ? 0 : 225;
         // Keep both splitters from squeezing the playback tools after a resize.
         double extra = Math.Max(0, Bounds.Width - 1000) / 2;
         columns[0].MaxWidth = narrow ? 0 : 300 + extra;
         columns[1].Width = new GridLength(narrow ? 0 : 4);
-        columns[4].MaxWidth = narrow ? Math.Max(columns[4].MinWidth, Bounds.Width - 336) : 360 + extra;
+        columns[4].MaxWidth = narrow ? Math.Max(columns[4].MinWidth, Bounds.Width - 336) : 380 + extra;
         LibrarySplitter.IsVisible = !narrow;
         LibraryTab.IsVisible = narrow;
         if (!narrow) InspectorTab.IsChecked = true;
@@ -238,14 +248,24 @@ public partial class MovesEditorView : UserControl
     {
         Preview.ShowNodes = Nodes.IsChecked == true;
         Preview.ImportantNodesOnly = important;
-        NodesLabel.Text = important ? "Key Nodes" : "Show Nodes";
+        NodesLabel.Text = important ? "Show Debug · Key Nodes" : "Show Debug";
         Preview.RedrawScene();
+    }
+
+    private bool SceneTarget => Preview.SelectedArea != null || Preview.HasSelection &&
+        (_sceneFocused || Vm.Selected.Parent == Vm.Document.Root);
+
+    private void FindInLibrary()
+    {
+        if (LibraryTab.IsVisible) LibraryTab.IsChecked = true;
+        Search.Focus();
+        Search.SelectAll();
     }
 
     private void DuplicateSelected()
     {
         if (!Vm.Ready) return;
-        if (Preview.HasSelection) Preview.DuplicatePlatform();
+        if (SceneTarget) Preview.DuplicatePlatform();
         else Vm.Duplicate();
     }
 
@@ -287,23 +307,26 @@ public partial class MovesEditorView : UserControl
             return;
         }
         bool scene = Preview.IsKeyboardFocusWithin && !Vm.Playing;
+        if (e.Key == Key.S && e.KeyModifiers is (KeyModifiers.Control | KeyModifiers.Shift) or (KeyModifiers.Meta | KeyModifiers.Shift))
+        {
+            Vm.SaveAsCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
         if (e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta)
         {
             if (e.Key == Key.S) { CommitField(); Vm.SaveCommand.Execute(null); }
-            else if (e.Key == Key.F)
-            {
-                if (LibraryTab.IsVisible) LibraryTab.IsChecked = true;
-                Search.Focus();
-                Search.SelectAll();
-            }
+            else if (e.Key == Key.F) FindInLibrary();
+            else if (e.Key == Key.N) Vm.NewMovesCommand.Execute(null);
+            else if (e.Key == Key.O) Vm.OpenMovesCommand.Execute(null);
             else if (typing) return;
             else if (scene && e.Key == Key.A) Preview.SelectAllPlatforms();
-            else if (scene && e.Key == Key.C) Preview.CopyPlatforms();
+            else if (scene && e.Key == Key.C) { Preview.CopyPlatforms(); Redraw(); }
             else if (scene && e.Key == Key.V) Preview.PastePlatforms();
             else if (scene && e.Key == Key.X) { Preview.CopyPlatforms(); Preview.RemovePlatform(); }
             else if (e.Key == Key.Z) Vm.UndoCommand.Execute(null);
             else if (e.Key == Key.Y) Vm.RedoCommand.Execute(null);
-            else if (e.Key == Key.D && Duplicate.IsEnabled) DuplicateSelected();
+            else if (e.Key == Key.D && Copy.IsEnabled) DuplicateSelected();
             else return;
         }
         else if (scene && Preview.HasSelection && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift
@@ -324,14 +347,14 @@ public partial class MovesEditorView : UserControl
         else if (e.Key == Key.F) Preview.FrameRunner();
         else if (e.Key == Key.A) Preview.FitView();
         else if (e.Key == Key.Escape) { Vm.Stop(); Preview.Deselect(); }
-        else if (e.Key == Key.Delete && Delete.IsEnabled) _ = DeleteSelected();
+        else if (e.Key == Key.Delete && Remove.IsEnabled) _ = DeleteSelected();
         else if (e.Key == Key.Back && Back.IsEnabled) NavigateBack();
         else if (source is Slider or ComboBox) return;
         else if (Vm.Playing && e.Key is Key.Up or Key.Down or Key.Left or Key.Right)
             Vm.Press(Enum.Parse<KeyboardKey>(e.Key.ToString()));
         else if (e.Key == Key.Left) Vm.Scrub(Vm.Frame - 1);
         else if (e.Key == Key.Right) Vm.Scrub(Vm.Frame + 1);
-        else if (e.Key == Key.Home) Vm.Scrub(Vm.First);
+        else if (e.Key == Key.Home) Vm.Scrub(Vm.PreviewFirst);
         else if (e.Key == Key.End) Vm.Scrub(Vm.PlaybackEnd);
         else return;
         e.Handled = true;
@@ -348,7 +371,7 @@ public partial class MovesEditorView : UserControl
 
     private void Redraw()
     {
-        if (!_active) return;
+        if (!_active || Vm.Document == null) return;
         bool run = Vm.Previewing || Vm.Playing && !Vm.Paused;
         if (run || !Vm.Playing && Vm.ShowPrediction && Vm.Prediction != null) _timer.Start();
         else _timer.Stop();
@@ -357,24 +380,32 @@ public partial class MovesEditorView : UserControl
         Heading.Text = Vm.Playing ? Vm.Game.StateText : Vm.Scrubber is { SupportsRunner: false }
             ? "No runner preview for this animation" : Vm.PreviewHeading;
         PlayLabel.Text = Vm.Playing ? "Restart" : "Play with Controls";
-        Play.IsEnabled = Vm.CustomSpawn ? Vm.Model != null : Vm.HasPose;
+        Play.IsEnabled = Vm.HasPose;
+        AddArea.IsEnabled = !Vm.Playing;
+        CutScene.IsEnabled = CopyScene.IsEnabled = Preview.HasSelection && !Vm.Playing;
+        PasteScene.IsEnabled = Preview.CanPaste && !Vm.Playing;
+        AllScene.IsEnabled = Vm.Platforms.Count > 0 && !Vm.Playing;
+        Copy.IsEnabled = Remove.IsEnabled = Preview.HasSelection || Vm.Selected?.Parent != Vm.Document.Root;
         AddPlatform.IsEnabled = !Vm.Playing;
         Start.IsEnabled = Vm.Scrubber != null;
         AddInterval.IsEnabled = Vm.Move != null;
         Hint.Text = Vm.Playing ? "Arrow keys to play   ·   Space to pause   ·   Esc to return"
-            : Vm.Previewing ? "Space to pause   ·   Scroll to zoom   ·   Right-drag to pan"
+            : Vm.Previewing ? "Space to pause   ·   Scroll to Zoom   ·   Right-Drag to Pan"
+            : Preview.EditingCondition ? "Drag Min or Max to Set Limits   ·   Scroll to Zoom   ·   Right-Drag to Pan"
+            : Preview.SelectedArea is { IsTrick: true } ? "Trick Area   ·   Fixed Size 150 × 200   ·   Arrows to Move   ·   Esc to Deselect"
             : Preview.HasSelection ? "Drag edges to resize   ·   Arrows to move   ·   Delete to remove   ·   Esc to deselect"
             : Vm.PreviewName != Vm.Move?.Name.LocalName ? "Reviewing a reaction   ·   Home to return to the start   ·   Space to play"
             : (Preview.Tool switch
             {
-                PreviewTool.Motion => "Drag blue for speed or purple for gravity",
-                PreviewTool.Detectors => "Drag either end of a detector",
-                _ => "F to find the runner"
-            }) + "   ·   Right-drag to pan   ·   Scroll to zoom";
+                PreviewTool.Motion => "Drag Blue for Speed or Purple for Gravity",
+                PreviewTool.Detectors => "Drag Either End of a Detector",
+                _ => "F to Find the Runner"
+            }) + "   ·   Right-Drag to Pan   ·   Scroll to Zoom";
         if (!RangeStart.IsFocused) RangeStart.Text = Vm.First.ToString();
         if (!RangeEnd.IsFocused) RangeEnd.Text = Vm.Last.ToString();
         RangeStart.IsEnabled = RangeEnd.IsEnabled = Vm.Scrubber != null && !Vm.Playing;
         ReactionCount.IsEnabled = !Vm.Playing;
+        PreviewSource.IsEnabled = !Vm.Playing && Vm.Ready;
         if (_timelineFrameCount != Vm.TimelineLast || _shownPrediction != Vm.Prediction)
         {
             _timelineFrameCount = Vm.TimelineLast;
@@ -421,8 +452,16 @@ public partial class MovesEditorView : UserControl
         _refreshing = true;
         try
         {
-            Preview.Deselect();
             var node = Vm.Selected;
+            bool keepPlatform = IsReaction(node) || IsEvent(node) || node.Name == "ReactionGroup" ||
+                node.Parent != null && IsReaction(node.Parent);
+            if (_shownDocument != Vm.Document || _shown != node && (Preview.SelectedArea != null || !keepPlatform))
+                Preview.Deselect();
+            else Preview.PruneSelection();
+            _shownDocument = Vm.Document;
+            _shownArea = Preview.SelectedArea;
+            if (_shown != node) _sceneFocused = false;
+            RefreshSources();
             var entry = Vm.Entry;
             string section = (entry.Parent == Vm.Document.Root ? entry : entry.Parent!).Name.LocalName;
             if (_section != section) Search.Text = "";
@@ -433,7 +472,7 @@ public partial class MovesEditorView : UserControl
             Search.PlaceholderText = "Search " + LibraryTitle.Text.ToLowerInvariant();
             FillEntries();
             if (Entries.SelectedIndex < 0 && !string.IsNullOrEmpty(Search.Text)) { Search.Text = ""; FillEntries(); }
-            if (_shown != node)
+            if (_shown != node || _shownArea != null)
             {
                 Details.Offset = default;
                 _expandBounds = false;
@@ -442,13 +481,14 @@ public partial class MovesEditorView : UserControl
             if (_history.TryPeek(out var last) && last.Document != node.Document) _history.Clear();
             Back.IsEnabled = _history.Count > 0 || node != entry;
             ToMove.IsVisible = Vm.Move != null && node != Vm.Move;
-            Copy.IsEnabled = Remove.IsEnabled = Duplicate.IsEnabled = Delete.IsEnabled = node.Parent != Vm.Document.Root;
-            Up.IsEnabled = node.ElementsBeforeSelf().Any();
-            Down.IsEnabled = node.ElementsAfterSelf().Any();
+            Copy.IsEnabled = Remove.IsEnabled = node.Parent != Vm.Document.Root || Preview.HasSelection;
+            Up.IsEnabled = node.Parent != Vm.Document.Root && node.ElementsBeforeSelf().Any();
+            Down.IsEnabled = node.Parent != Vm.Document.Root && node.ElementsAfterSelf().Any();
             Title.Text = Caption(node);
             UpdateTitleIcon(node);
             Fields.Children.Clear();
-            if (node.Parent != Vm.Document.Root) BuildInspector(node);
+            if (_shownArea != null) InspectArea(_shownArea);
+            else if (node.Parent != Vm.Document.Root) BuildInspector(node);
             else Fields.Children.Add(new TextBlock { Text = "Select New in the library to create the first entry." });
             Timeline.UpdateTracks();
         }
@@ -464,6 +504,7 @@ public partial class MovesEditorView : UserControl
 
     private void NavigateBack()
     {
+        if (Preview.SelectedArea != null) { Preview.Deselect(); return; }
         if (_history.TryPop(out var prior) && prior.Document == Vm.Document.Root.Document)
             Vm.Select(prior);
         else if (Vm.Selected != Vm.Entry && Vm.Selected.Parent is { } parent)
@@ -492,7 +533,9 @@ public partial class MovesEditorView : UserControl
 
     private async System.Threading.Tasks.Task DeleteSelected()
     {
-        if (!Vm.Ready || Preview.RemovePlatform() || !Delete.IsEnabled) return;
+        if (!Vm.Ready || !Remove.IsEnabled) return;
+        if (SceneTarget) { Preview.RemovePlatform(); return; }
+        if (Vm.Selected.Parent == Vm.Document.Root) return;
         var node = Vm.Selected;
         var parent = node.Parent!;
         if (node == Vm.Entry && !await AppServices.Dialogs.ConfirmAsync("Delete " + EntryName(node),
