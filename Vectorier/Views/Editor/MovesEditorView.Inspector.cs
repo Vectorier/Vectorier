@@ -600,12 +600,13 @@ public partial class MovesEditorView
         if (name is "Priority" or "ID" or "Start" or "End" || move && name is ("FirstFrame" or "EndFrame"))
             return TextField(value, text =>
             {
-                if (int.TryParse(text, out int number) && (number >= 0 || name is "ID" or "Priority"))
+                if (int.TryParse(text, out int number) && (number >= 0 || name == "Priority"))
                     Set(number.ToString(CultureInfo.InvariantCulture));
                 else
                 {
                     Vm.Select(node);
-                    Vm.Status = "Enter a whole number for " + Friendly(name) + ".";
+                    Vm.Status = name == "ID" ? "Enter a whole number of 0 or higher for ID."
+                        : "Enter a whole number for " + Friendly(name) + ".";
                 }
             });
         if (Flags.Contains(name))

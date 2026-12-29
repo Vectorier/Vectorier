@@ -15,6 +15,8 @@ public sealed partial class MovesPreview
     private string? _framedMove;
     private object? _framedPrediction;
     private bool _manual, _wasPlaying;
+    private bool _followCamera;
+    internal double? FollowScale => _followCamera ? _scale : null;
     private Size _framedSize;
     private Point _editCenter;
     private double _editScale;
@@ -22,6 +24,7 @@ public sealed partial class MovesPreview
 
     public void FitView()
     {
+        _followCamera = false;
         FitCamera();
         RedrawScene();
     }
@@ -84,30 +87,42 @@ public sealed partial class MovesPreview
         _center = new Point((left + right) / 2, (top + bottom) / 2);
     }
 
-    public void FrameRunner()
+    public void FrameRunner(double? scale = null)
     {
         if (DataContext is not MovesEditorViewModel vm) return;
         var model = vm.Game.Character ?? vm.Model?.Placed.Object;
         if (model == null) return;
+        SetPlayMode(vm.Playing);
+        _followCamera = vm.Playing;
         var p = model.CenterOfMassNode.Start;
         _center = new Point(p.X, p.Y);
-        _scale = Math.Clamp(Math.Min(Bounds.Height / 360, Bounds.Width / 460), .005, 16);
+        _scale = scale ?? Math.Clamp(Math.Min(Bounds.Height / 360, Bounds.Width / 460), .005, 16);
         _manual = false;
         RedrawScene();
     }
 
+    private void SetPlayMode(bool playing)
+    {
+        if (playing == _wasPlaying) return;
+        _wasPlaying = playing;
+        _followCamera = false;
+        if (playing)
+        {
+            (_editCenter, _editScale, _editManual) = (_center, _scale, _manual);
+            _manual = false;
+        }
+        else (_center, _scale, _manual) = (_editCenter, _editScale, _editManual);
+    }
+
     private void UpdateCamera(MovesEditorViewModel vm, Vector3? com)
     {
-        if (vm.Playing != _wasPlaying)
+        SetPlayMode(vm.Playing);
+        if (_followCamera && vm.Game.Character?.CameraNode?.Node is { } camera)
         {
-            _wasPlaying = vm.Playing;
-            if (vm.Playing)
-            {
-                (_editCenter, _editScale, _editManual) = (_center, _scale, _manual);
-                _manual = false;
-            }
-            else (_center, _scale, _manual) = (_editCenter, _editScale, _editManual);
+            _center = new Point(camera.Start.X, camera.Start.Y);
+            return;
         }
+
         bool newPath = !HasSelection && vm.Prediction != null && _framedPrediction != vm.Prediction;
         if (!vm.Playing && !DraggingItem && vm.HasPose &&
             (_framedMove != vm.Move?.Name.LocalName || !_manual && (_framedSize != Bounds.Size || newPath)))
@@ -139,13 +154,17 @@ public sealed partial class MovesPreview
         if (DraggingItem) return;
         var anchor = World(cursor);
         _scale = Math.Clamp(_scale * factor, .005, 16);
-        _center += anchor - World(cursor);
-        _manual = true;
+        if (!_followCamera)
+        {
+            _center += anchor - World(cursor);
+            _manual = true;
+        }
         RedrawScene();
     }
 
     private void Pan(Point delta)
     {
+        _followCamera = false;
         _manual = true;
         _center -= delta / _scale;
         RedrawScene();

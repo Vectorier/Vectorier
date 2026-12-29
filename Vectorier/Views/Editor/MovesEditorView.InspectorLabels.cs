@@ -87,7 +87,7 @@ public partial class MovesEditorView
         "Name" => "Rename the move and update its reactions.",
         "Preview from" => "Choose a previous move to replay before this animation. This only affects the preview.",
         "FileName" => "Choose the animation the runner will use.",
-        "ID" => "Type the numeric ID for this move.",
+        "ID" => "Enter a move ID of 0 or higher.",
         "Type" when IsEvent(node) => Number(node, name) switch
         {
             1 => $"Check reactions when {node.Name} first touches a platform.",

@@ -125,7 +125,7 @@
                     <Button Classes="tool" x:Name="FitView" ToolTip.Tip="Show the whole move and all platforms and areas (A)">
                         <StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource Icon.Rect}" Width="14" Height="14"/><TextBlock Text="Fit View"/></StackPanel>
                     </Button>
-                    <Button Classes="tool" x:Name="FindRunner" ToolTip.Tip="Center on the runner (F)">
+                    <Button Classes="tool" x:Name="FindRunner" ToolTip.Tip="Center on the runner (F). During Play with Controls, follow the camera node until you pan or fit the view.">
                         <PathIcon Data="{StaticResource Icon.Crosshair}" Width="14" Height="14"/>
                     </Button>
                     <Rectangle Width="1" Margin="5,3" Fill="{DynamicResource AppBorder}"/>
@@ -215,7 +215,7 @@
                                     <RadioButton Classes="mode" GroupName="Tools" Grid.Column="2" x:Name="Pose" ToolTip.Tip="Hide movement and detector handles" Content="Clean View"/>
                                 </Grid>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="4,0,0,0">
-                                    <Button Classes="tool" x:Name="Play" ToolTip.Tip="Run with game physics and arrow keys (F5)"><StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource Icon.RunFast}" Width="14" Height="14"/><TextBlock x:Name="PlayLabel" Text="Play with Controls" VerticalAlignment="Center"/></StackPanel></Button>
+                                    <Button Classes="tool" x:Name="Play" ToolTip.Tip="Play with the arrow keys (F5). Press R to restart during play."><StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource Icon.RunFast}" Width="14" Height="14"/><TextBlock x:Name="PlayLabel" Text="Play with Controls" VerticalAlignment="Center"/></StackPanel></Button>
                                     <Button Classes="tool" x:Name="Stop" ToolTip.Tip="Stop gameplay (Esc)" IsVisible="{Binding Playing}"><PathIcon Data="{StaticResource Icon.Stop}" Width="14" Height="14"/></Button>
                                 </StackPanel>
                             </Grid>

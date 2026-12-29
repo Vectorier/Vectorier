@@ -27,13 +27,14 @@ public partial class MovesEditorView
         string? original = input?.Text ?? readout?.Text;
         if (!double.TryParse(original, NumberStyles.Float, CultureInfo.InvariantCulture, out double start) || !double.IsFinite(start)) return;
         bool whole = name is "Priority" or "ID" or "Start" or "End" or "FirstFrame" or "EndFrame" or "Frame" or "MidFrames" or "ItemID" or "Trick" or "Type" or "SubType";
-        bool nonnegative = whole && name is not ("ID" or "Priority") || name is "DeltaDetectorH" or "DeltaDetectorV" ||
+        bool nonnegative = whole && name != "Priority" || name is "DeltaDetectorH" or "DeltaDetectorV" ||
             limit && node.Name.LocalName is "Width" or "Height";
         double min = slider?.Minimum ?? (nonnegative ? 0 : int.MinValue);
         double max = slider?.Maximum ?? int.MaxValue;
         double step = name == "Gravity" || limit || slider?.TickFrequency == .1 ? .1 : 1;
         string hint = $"Drag left or right. Shift snaps to { (name == "Gravity" ? "0.5" : "5") }." +
             (whole ? "" : " Ctrl makes finer adjustments.");
+        label.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left;
         label.Cursor = NumberCursor;
         ToolTip.SetTip(label, Help(node, name) + "\n" + hint);
 
@@ -67,52 +68,43 @@ public partial class MovesEditorView
             Vm.SetValues(node, (name, current.ToString("0.########", CultureInfo.InvariantCulture)));
         }
 
-        void Attach(Control handle)
+        label.AddHandler(PointerPressedEvent, (_, e) =>
         {
-            handle.AddHandler(PointerPressedEvent, (_, e) =>
-            {
-                if (_cancelNumberDrag != null || Preview.IsDragging || !e.GetCurrentPoint(handle).Properties.IsLeftButtonPressed) return;
-                if (handle == input && input.IsFocused) return;
-                if (input != null && input.Text != original) return;
-                Preview.Focus();
-                if (!handle.IsAttachedToVisualTree()) return;
-                down = e.GetPosition(null).X;
-                moved = false;
-                pointer = e.Pointer;
-                _cancelNumberDrag = () => Finish(false);
-                pointer.Capture(handle);
-                e.Handled = true;
-            }, RoutingStrategies.Tunnel);
-            handle.AddHandler(PointerMovedEvent, (_, e) =>
-            {
-                if (pointer != e.Pointer) return;
-                double dx = e.GetPosition(null).X - down;
-                if (!moved && Math.Abs(dx) < 3) return;
-                moved = true;
-                double increment = step;
-                if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) increment = name == "Gravity" ? .5 : 5;
-                else if (!whole && (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0) increment /= 10;
-                double raw = start + dx * increment / 4;
-                double value = Math.Round(raw / increment, MidpointRounding.AwayFromZero) * increment;
-                value = Math.Clamp(Math.Round(value, 8), min, max);
-                if (value == current) return;
-                Vm.Stop();
-                Display(value == 0 ? 0 : value);
-                Preview.PreviewNumber(node, name, current);
-                e.Handled = true;
-            }, RoutingStrategies.Tunnel, true);
-            handle.AddHandler(PointerReleasedEvent, (_, e) =>
-            {
-                if (pointer != e.Pointer) return;
-                e.Handled = true;
-                Finish(true);
-            }, RoutingStrategies.Tunnel, true);
-            handle.PointerCaptureLost += (_, e) => { if (pointer == e.Pointer) Finish(false); };
-        }
-
-        Attach(label);
-        if (input != null) Attach(input);
-        else if (readout != null) { readout.Cursor = NumberCursor; Attach(readout); }
+            if (_cancelNumberDrag != null || Preview.IsDragging || !e.GetCurrentPoint(label).Properties.IsLeftButtonPressed) return;
+            if (input != null && input.Text != original) return;
+            Preview.Focus();
+            if (!label.IsAttachedToVisualTree()) return;
+            down = e.GetPosition(null).X;
+            moved = false;
+            pointer = e.Pointer;
+            _cancelNumberDrag = () => Finish(false);
+            pointer.Capture(label);
+            e.Handled = true;
+        }, RoutingStrategies.Tunnel);
+        label.AddHandler(PointerMovedEvent, (_, e) =>
+        {
+            if (pointer != e.Pointer) return;
+            double dx = e.GetPosition(null).X - down;
+            if (!moved && Math.Abs(dx) < 3) return;
+            moved = true;
+            double increment = step;
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) increment = name == "Gravity" ? .5 : 5;
+            else if (!whole && (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0) increment /= 10;
+            double raw = start + dx * increment / 4;
+            double value = Math.Round(raw / increment, MidpointRounding.AwayFromZero) * increment;
+            value = Math.Clamp(Math.Round(value, 8), min, max);
+            if (value == current) return;
+            Vm.Stop();
+            Display(value == 0 ? 0 : value);
+            Preview.PreviewNumber(node, name, current);
+            e.Handled = true;
+        }, RoutingStrategies.Tunnel, true);
+        label.AddHandler(PointerReleasedEvent, (_, e) =>
+        {
+            if (pointer != e.Pointer) return;
+            e.Handled = true;
+            Finish(true);
+        }, RoutingStrategies.Tunnel, true);
+        label.PointerCaptureLost += (_, e) => { if (pointer == e.Pointer) Finish(false); };
     }
 }
-

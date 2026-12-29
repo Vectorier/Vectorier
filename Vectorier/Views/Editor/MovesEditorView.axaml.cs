@@ -26,6 +26,7 @@ public partial class MovesEditorView : UserControl
     private XElement? _shown;
     private Services.MoveVisualizer.MovesDocument? _shownDocument;
     private bool _sceneFocused;
+    private bool _playbackKeyDown, _restartKeyDown;
     private string _section = "Moves";
     private bool _refreshing;
     private bool _active;
@@ -148,9 +149,10 @@ public partial class MovesEditorView : UserControl
         {
             if (e.Key is Key.LeftShift or Key.RightShift && Preview.IsDragging)
                 Preview.MoveHandle(e.KeyModifiers.HasFlag(KeyModifiers.Shift));
-            if (e.Key != Key.Space || !Preview.SpacePanHeld) return;
-            Preview.SpacePanHeld = false;
-            if (!Preview.ConsumedSpacePan && !Preview.IsDragging) Toggle();
+            if (e.Key == Key.R) _restartKeyDown = false;
+            if (e.Key != Key.Space || !_playbackKeyDown) return;
+            _playbackKeyDown = false;
+            if (!Preview.IsDragging) Toggle();
             e.Handled = true;
         }, RoutingStrategies.Tunnel, true);
         MovesTab.IsCheckedChanged += (_, _) => Switch("Moves", MovesTab);
@@ -247,7 +249,7 @@ public partial class MovesEditorView : UserControl
     private void CancelInput(object? sender, EventArgs e)
     {
         _cancelNumberDrag?.Invoke();
-        Preview.SpacePanHeld = false;
+        _playbackKeyDown = _restartKeyDown = false;
         Preview.CancelDrag();
     }
 
@@ -286,7 +288,9 @@ public partial class MovesEditorView : UserControl
         if (!Vm.Ready) return;
         CommitField();
         Preview.Deselect();
+        var followScale = Vm.Playing ? Preview.FollowScale : null;
         await Vm.PlayAsync();
+        if (Vm.Playing && followScale != null) Preview.FrameRunner(followScale);
         Preview.Focus();
     }
 
@@ -358,11 +362,19 @@ public partial class MovesEditorView : UserControl
                 e.Key == Key.Up ? -step : e.Key == Key.Down ? step : 0);
         }
         else if (typing || e.KeyModifiers != KeyModifiers.None || source is ComboBox) return;
-        else if (e.Key == Key.Space) Preview.SpacePanHeld = true;
+        else if (e.Key == Key.Space) _playbackKeyDown = true;
         else if (e.Key == Key.N)
         {
             if (Preview.ShowNodes && !Preview.ImportantNodesOnly) SetNodes(true);
             else Nodes.IsChecked = !Preview.ShowNodes;
+        }
+        else if (e.Key == Key.R && Vm.Playing)
+        {
+            if (!_restartKeyDown)
+            {
+                _restartKeyDown = true;
+                _ = TestAsync();
+            }
         }
         else if (e.Key == Key.F5) _ = TestAsync();
         else if (e.Key == Key.F) Preview.FrameRunner();

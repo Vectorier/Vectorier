@@ -18,24 +18,12 @@ public sealed partial class MovesPreview : Control
     private Gesture _gesture;
     private IPointer? _pointer;
     private Point _press, _last, _spawn;
-    private bool _additive, _right, _space, _dragged;
+    private bool _additive, _right, _dragged;
     private SceneElement? _toggle;
 
     private static readonly IBrush GhostBrush = Brush.Parse("#8077828D");
     public bool ShowNodes { get; set; }
     public bool IsDragging => _pointer != null;
-    public bool ConsumedSpacePan { get; private set; }
-    public bool SpacePanHeld
-    {
-        get => _space;
-        set
-        {
-            if (value && !_space) ConsumedSpacePan = false;
-            _space = value;
-            if (!IsDragging) UpdateHoverCursor();
-        }
-    }
-
     public MovesPreview()
     {
         AddHandler(PointerTouchPadGestureMagnifyEvent, (_, e) =>
@@ -99,10 +87,9 @@ public sealed partial class MovesPreview : Control
         _toggle = null;
         _right = buttons.IsRightButtonPressed;
         _additive = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta | KeyModifiers.Shift)) != 0;
-        if (_right || buttons.IsMiddleButtonPressed || SpacePanHeld || vm.Playing || vm.Previewing)
+        if (_right || buttons.IsMiddleButtonPressed || vm.Playing || vm.Previewing)
         {
             _gesture = _right && e.KeyModifiers.HasFlag(KeyModifiers.Alt) ? Gesture.Zoom : Gesture.Pan;
-            if (SpacePanHeld) ConsumedSpacePan = true;
             if (_gesture == Gesture.Zoom) Cursor = SceneView.ZoomCursor;
             else if (!buttons.IsMiddleButtonPressed) Cursor = SceneView.HandCursor;
         }
@@ -145,8 +132,7 @@ public sealed partial class MovesPreview : Control
 
     private void UpdateHoverCursor()
     {
-        if (SpacePanHeld) Cursor = SceneView.HandCursor;
-        else if (IsPointerOver && DataContext is MovesEditorViewModel vm) Hover(vm, _last);
+        if (IsPointerOver && DataContext is MovesEditorViewModel vm) Hover(vm, _last);
         else Cursor = null;
     }
 
@@ -154,7 +140,7 @@ public sealed partial class MovesPreview : Control
     {
         const string navigation = "Middle or right drag to pan. Scroll to zoom.";
         string hint = navigation;
-        if (SpacePanHeld || vm.Playing || vm.Previewing) Cursor = SceneView.HandCursor;
+        if (vm.Playing || vm.Previewing) Cursor = SceneView.HandCursor;
         else if (AtBase(point))
         {
             Cursor = Vertical;
@@ -241,7 +227,7 @@ public sealed partial class MovesPreview : Control
         if (_last != e.GetPosition(this)) OnPointerMoved(e);
         e.Handled = true;
         var vm = DataContext as MovesEditorViewModel;
-        bool menu = _right && _gesture == Gesture.Pan && !_space && !_dragged;
+        bool menu = _right && _gesture == Gesture.Pan && !_dragged;
         if (vm is { Playing: false, Previewing: false })
         {
             if (_gesture is Gesture.Move or Gesture.Resize or Gesture.Base)
