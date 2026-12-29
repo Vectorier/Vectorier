@@ -78,6 +78,16 @@ public sealed partial class TrickPickerDialogViewModel : DialogViewModel
     public IReadOnlyList<TrickChoiceViewModel> Choices { get; }
     public bool IsEmpty => Choices.Count == 0;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FilteredChoices), nameof(NoMatches))]
+    private string _search = string.Empty;
+
+    public IEnumerable<TrickChoiceViewModel> FilteredChoices => Choices.Where(c =>
+        c.Info.DisplayName.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase) ||
+        c.Info.Name.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    public bool NoMatches => !IsEmpty && !FilteredChoices.Any();
+
     public override bool Resizable => true;
     public override double PreferredWidth => 640;
     public override double PreferredHeight => 520;

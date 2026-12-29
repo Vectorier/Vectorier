@@ -161,30 +161,30 @@ public sealed partial class MovesPreview
         e.Handled = true;
     }
 
-    private static readonly Pen Trail = new(Brush.Parse("#953679BA"), 1, DashStyle.Dash);
+    private static readonly Pen Trail = new(Brush.Parse("#BA1976D2"), 3, lineJoin: PenLineJoin.Round);
 
     private void DrawPath(DrawingContext context, MovesEditorViewModel vm)
     {
         if (vm.Scrubber is not { } clip || vm.Move == null) return;
         bool editing = _held is Handle.Velocity or Handle.Gravity;
         var velocity = new Vector3((float)_vx, (float)_vy, 0);
-        var pivot = (string?)vm.Move.Attribute("PivotNode") ?? "COM";
+        const string pivot = "COM";
         var replay = editing ? null : vm.Prediction;
-        if (!vm.Model!.TryGetNodeIndex(pivot, out int node)) node = 0;
+        if (!vm.Model!.TryGetNodeIndex(pivot, out int node)) return;
         Point At(int i) => Screen(replay != null ? replay.PositionAt(i, node)
             : editing ? clip.Position(i, pivot, velocity, (float)_gravity) : clip.Position(i, pivot));
         int first = replay == null ? vm.First : 0;
         int last = replay == null ? vm.Last : replay.Count - 1;
-        var previous = At(first);
-        int step = Math.Max(replay == null ? 1 : 3, (last - first) / 240);
-        for (int frame = first; frame < last;)
+        if (last <= first) return;
+
+        var path = new StreamGeometry();
+        using (var g = path.Open())
         {
-            frame = Math.Min(last, frame + step);
-            var next = At(frame);
-            context.DrawLine(Trail, previous, next);
-            if (Math.Abs(next.X - previous.X) + Math.Abs(next.Y - previous.Y) > 5)
-                context.DrawEllipse(Trail.Brush, null, next, 2, 2);
-            previous = next;
+            g.BeginFigure(At(first), false);
+            for (int i = first + 1; i <= last; i++)
+                g.LineTo(At(i));
+            g.EndFigure(false);
         }
+        context.DrawGeometry(null, Trail, path);
     }
 }

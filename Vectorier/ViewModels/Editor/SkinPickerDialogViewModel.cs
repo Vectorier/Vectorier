@@ -71,7 +71,7 @@ public sealed partial class SkinPickerDialogViewModel : DialogViewModel
     public ObservableCollection<SkinChoiceViewModel> XmlFiles { get; } = new();
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsXmlTab))]
+    [NotifyPropertyChangedFor(nameof(IsXmlTab), nameof(NoMatches))]
     private bool _isGearsTab = true;
 
     public bool IsXmlTab
@@ -81,6 +81,18 @@ public sealed partial class SkinPickerDialogViewModel : DialogViewModel
     }
 
     [ObservableProperty] private bool _isLoading = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FilteredGears), nameof(FilteredXmlFiles), nameof(NoMatches))]
+    private string _search = string.Empty;
+
+    public IEnumerable<SkinChoiceViewModel> FilteredGears => Gears.Where(Matches);
+    public IEnumerable<SkinChoiceViewModel> FilteredXmlFiles => XmlFiles.Where(Matches);
+    public bool NoMatches => IsGearsTab ? Gears.Count > 0 && !FilteredGears.Any() : XmlFiles.Count > 0 && !FilteredXmlFiles.Any();
+
+    private bool Matches(SkinChoiceViewModel choice) =>
+        choice.DisplayName.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase) ||
+        (choice.XmlName + ".xml").Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase);
 
     public string SkinsText => string.IsNullOrEmpty(_model.Skins) ? Loc.T("(none)") : _model.Skins;
 
@@ -124,6 +136,9 @@ public sealed partial class SkinPickerDialogViewModel : DialogViewModel
                 XmlFiles.Add(new SkinChoiceViewModel(this, name, name));
 
             IsLoading = false;
+            OnPropertyChanged(nameof(FilteredGears));
+            OnPropertyChanged(nameof(FilteredXmlFiles));
+            OnPropertyChanged(nameof(NoMatches));
             string folder = VPath.Combine(_project.Path, "icons", "shop");
             for (int i = 0; i < gears.Count; i++)
             {

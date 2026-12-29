@@ -1,4 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:c="using:Vectorier.Controls"
              xmlns:l="using:Vectorier.Services.Localization"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Vectorier.ViewModels.Editor"
@@ -11,6 +12,7 @@
                 <RadioButton Classes="tab" GroupName="SkinTabs" IsChecked="{Binding IsXmlTab}" Content="{l:Tr 'XML'}" />
             </StackPanel>
         </Border>
+        <c:SearchBox DockPanel.Dock="Top" Text="{Binding Search}" PlaceholderText="{l:Tr 'Search…'}" Margin="10,8,10,0" />
         <Border DockPanel.Dock="Bottom" Background="{DynamicResource AppToolbarBackground}" BorderBrush="{DynamicResource AppBorder}" BorderThickness="0,1,0,0" Padding="12,8">
             <DockPanel>
                 <Button DockPanel.Dock="Right" Classes="accent" Content="{l:Tr 'Done'}" MinWidth="80" Command="{Binding DoneCommand}" IsDefault="True" />
@@ -21,13 +23,14 @@
             </DockPanel>
         </Border>
         <Panel>
+            <TextBlock Classes="dim" Text="{l:Tr 'No matches'}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding NoMatches}" />
             <ProgressBar IsIndeterminate="True" VerticalAlignment="Top" Height="3" IsVisible="{Binding IsLoading}" />
             <!-- Gears -->
             <Panel IsVisible="{Binding IsGearsTab}">
                 <TextBlock Classes="dim" HorizontalAlignment="Center" VerticalAlignment="Center" Text="{l:Tr 'This project has no gears.'}"
                            IsVisible="{Binding !Gears.Count}" />
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled" Margin="8">
-                    <ItemsControl ItemsSource="{Binding Gears}">
+                    <ItemsControl ItemsSource="{Binding FilteredGears}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
@@ -57,7 +60,7 @@
                 <TextBlock Classes="dim" HorizontalAlignment="Center" VerticalAlignment="Center" Text="{l:Tr 'No XML files in the models folder.'}"
                            IsVisible="{Binding !XmlFiles.Count}" />
                 <ScrollViewer Margin="8">
-                    <ItemsControl ItemsSource="{Binding XmlFiles}">
+                    <ItemsControl ItemsSource="{Binding FilteredXmlFiles}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:SkinChoiceViewModel">
                                 <CheckBox IsChecked="{Binding IsSelected}" Margin="2,1">

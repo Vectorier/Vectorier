@@ -33,7 +33,7 @@
                         <ColorPicker Grid.Column="1" HorizontalAlignment="Left" Color="{Binding ColorValue}" IsAlphaEnabled="False"
                                      ToolTip.Tip="{l:Tr 'Model color'}" /></Grid>
                     <Grid Classes="row" ColumnDefinitions="120,*"><TextBlock Text="{l:Tr 'Birth Spawn'}" />
-                        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding BirthSpawnChoices}" SelectedItem="{Binding BirthSpawn}"
+                        <c:SearchPicker Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding BirthSpawnChoices}" SelectedItem="{Binding BirthSpawn}"
                                   ToolTip.Tip="{l:Tr 'Where this model appears'}" /></Grid>
                     <Grid Classes="row" ColumnDefinitions="120,*,6,110"><TextBlock Text="{l:Tr 'AI'}" />
                         <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:ModelDefinitionViewModel.AiModes}" SelectedIndex="{Binding AiMode}"
@@ -140,7 +140,7 @@
                         <TextBlock Classes="section" Text="{l:Tr 'Music'}" Margin="0,12,0,0" />
                         <Grid Classes="row" ColumnDefinitions="110,*,Auto">
                             <TextBlock Text="{l:Tr 'Name'}" />
-                            <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding MusicChoices}" SelectedItem="{Binding MusicName}"
+                            <c:SearchPicker Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding MusicChoices}" SelectedItem="{Binding MusicName}"
                                       PlaceholderText="{l:Tr 'No music files in the project'}" />
                             <Button Grid.Column="2" Margin="6,0,0,0" Command="{Binding ToggleMusicPreviewCommand}" ToolTip.Tip="{l:Tr 'Play / stop the music'}"
                                     IsEnabled="{Binding MusicName, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">

@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Input;
+using Vectorier.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Vectorier.Services;
@@ -293,31 +293,8 @@ public partial class TriggerEditorView
 
         var button = new Button { Classes = { "tool" }, Padding = new Thickness(2), MinWidth = 22, Margin = new Thickness(2, 0, 0, 0), Content = new PathIcon { Data = IconGeometry("Icon.ChevronDown"), Width = 10, Height = 10 } };
         ToolTip.SetTip(button, Loc.T("Pick a move"));
-        var menu = new MenuFlyout();
-        var choices = _vm!.Animations;
-        if (choices.Count == 0)
-            menu.Items.Add(new MenuItem { Header = Loc.T("No moves found in the project's moves.xml"), IsEnabled = false });
-        var groups = new Dictionary<string, MenuItem>();
-        foreach (var choice in choices)
-        {
-            var item = new MenuItem { Header = choice };
-            string picked = choice;
-            item.Click += (_, _) => Preview(picked);
-            if (choices.Count <= 30)
-            {
-                menu.Items.Add(item);
-                continue;
-            }
-            string group = char.IsLetter(choice[0]) ? char.ToUpperInvariant(choice[0]).ToString() : "#";
-            if (!groups.TryGetValue(group, out var g))
-            {
-                g = new MenuItem { Header = group };
-                groups[group] = g;
-                menu.Items.Add(g);
-            }
-            g.Items.Add(item);
-        }
-        button.Flyout = menu;
+        button.Click += (_, _) => SearchPicker.ShowChoices(button, _vm!.Animations, Preview,
+            Loc.T("No moves found in the project's moves.xml"));
         Grid.SetColumn(button, 2);
         grid.Children.Add(button);
         return grid;
@@ -332,56 +309,19 @@ public partial class TriggerEditorView
         grid.Children.Add(box);
 
         var button = new Button { Classes = { "tool" }, Padding = new Thickness(2), MinWidth = 22, Margin = new Thickness(2, 0, 0, 0), Content = new PathIcon { Data = IconGeometry("Icon.ChevronDown"), Width = 10, Height = 10 } };
-        var menu = new MenuFlyout();
-        var choices = _vm!.Sounds;
-        if (choices.Count == 0)
-            menu.Items.Add(new MenuItem { Header = Loc.T("No sounds found in the project's sounds folder"), IsEnabled = false });
-        var groups = new Dictionary<string, MenuItem>();
-        foreach (var choice in choices)
+        button.Click += (_, _) => SearchPicker.ShowChoices(button, _vm!.Sounds, name =>
         {
-            string picked = choice;
-            var playIcon = new Border
+            box.Text = name;
+            set(name);
+        }, Loc.T("No sounds found in the project's sounds folder"), name =>
+            IconButton("Icon.Play", Loc.T("Play"), async () =>
             {
-                Background = Brushes.Transparent,
-                Width = 18,
-                Height = 18,
-                Child = new PathIcon { Data = IconGeometry("Icon.Play"), Width = 11, Height = 11, Foreground = new SolidColorBrush(Color.FromRgb(0x2E, 0x7D, 0x32)) },
-            };
-            ToolTip.SetTip(playIcon, Loc.T("Play"));
-            // The play button plays without picking (the menu stays open).
-            playIcon.AddHandler(InputElement.PointerPressedEvent, async (_, e) =>
-            {
-                e.Handled = true;
-                if (await _vm.FindSoundAsync(picked) is { } path)
+                if (await _vm.FindSoundAsync(name) is { } path)
                 {
                     AppServices.Platform.StopSound();
                     await AppServices.Platform.PlaySoundAsync(AppServices.FileSystem, path, 0.8);
                 }
-            }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
-            playIcon.AddHandler(InputElement.PointerReleasedEvent, (_, e) => e.Handled = true, Avalonia.Interactivity.RoutingStrategies.Tunnel);
-            var item = new MenuItem { Header = choice, Icon = playIcon };
-            item.Click += (_, _) =>
-            {
-                AppServices.Platform.StopSound();
-                box.Text = picked;
-                set(picked);
-            };
-            if (choices.Count <= 30)
-            {
-                menu.Items.Add(item);
-                continue;
-            }
-            string group = char.IsLetter(choice[0]) ? char.ToUpperInvariant(choice[0]).ToString() : "#";
-            if (!groups.TryGetValue(group, out var g))
-            {
-                g = new MenuItem { Header = group };
-                groups[group] = g;
-                menu.Items.Add(g);
-            }
-            g.Items.Add(item);
-        }
-        menu.Closed += (_, _) => AppServices.Platform.StopSound();
-        button.Flyout = menu;
+            }), AppServices.Platform.StopSound);
         Grid.SetColumn(button, 1);
         grid.Children.Add(button);
         return grid;

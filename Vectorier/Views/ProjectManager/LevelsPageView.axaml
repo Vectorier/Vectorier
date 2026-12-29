@@ -44,7 +44,7 @@
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
                             <TextBlock Classes="dim" Text="{Binding CountText}" />
-                            <ComboBox MinWidth="150" ItemsSource="{Binding LocationFilters}" SelectedItem="{Binding SelectedLocationFilter}" />
+                            <c:SearchPicker MinWidth="150" ItemsSource="{Binding LocationFilters}" SelectedItem="{Binding SelectedLocationFilter}" />
                         </StackPanel>
                     </DockPanel>
                 </Border>
@@ -115,7 +115,7 @@
                         </Grid>
                         <Grid Classes="field" ColumnDefinitions="140,*">
                             <TextBlock Text="{l:Tr 'Location'}" />
-                            <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding LocationNames}" SelectedItem="{Binding EditLocation}" />
+                            <c:SearchPicker Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding LocationNames}" SelectedItem="{Binding EditLocation}" />
                         </Grid>
                         <Grid Classes="field" ColumnDefinitions="140,*">
                             <TextBlock Text="{l:Tr 'Display Name'}" />
@@ -162,21 +162,21 @@
 
                         <Grid Classes="field" ColumnDefinitions="140,*" Margin="0,8,0,1">
                             <TextBlock Text="{l:Tr 'Stars Template'}" />
-                            <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Track.StarsTemplates, FallbackValue={x:Null}}" SelectedItem="{Binding Track.StarsTemplate, FallbackValue={x:Null}}" />
+                            <c:SearchPicker Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Track.StarsTemplates, FallbackValue={x:Null}}" SelectedItem="{Binding Track.StarsTemplate, FallbackValue={x:Null}}" />
                         </Grid>
                         <Grid Classes="field" ColumnDefinitions="140,*">
                             <TextBlock Text="{l:Tr 'Reward Template'}" />
-                            <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Track.RewardTemplates, FallbackValue={x:Null}}" SelectedItem="{Binding Track.RewardTemplate, FallbackValue={x:Null}}" />
+                            <c:SearchPicker Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Track.RewardTemplates, FallbackValue={x:Null}}" SelectedItem="{Binding Track.RewardTemplate, FallbackValue={x:Null}}" />
                         </Grid>
                         <Button HorizontalAlignment="Right" Command="{Binding EditTemplatesCommand}" Content="{l:Tr 'Edit Templates…'}" />
 
                         <Grid Classes="field" ColumnDefinitions="140,*" Margin="0,8,0,1">
                             <TextBlock Text="{l:Tr 'Video Start'}" />
-                            <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Track.Videos, FallbackValue={x:Null}}" SelectedItem="{Binding Track.VideoStart, FallbackValue={x:Null}}" />
+                            <c:SearchPicker Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Track.Videos, FallbackValue={x:Null}}" SelectedItem="{Binding Track.VideoStart, FallbackValue={x:Null}}" />
                         </Grid>
                         <Grid Classes="field" ColumnDefinitions="140,*">
                             <TextBlock Text="{l:Tr 'Video End'}" />
-                            <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Track.Videos, FallbackValue={x:Null}}" SelectedItem="{Binding Track.VideoEnd, FallbackValue={x:Null}}" />
+                            <c:SearchPicker Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Track.Videos, FallbackValue={x:Null}}" SelectedItem="{Binding Track.VideoEnd, FallbackValue={x:Null}}" />
                         </Grid>
                     </StackPanel>
                 </ScrollViewer>

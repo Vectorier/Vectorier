@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Vectorier.Models.Scene;
@@ -93,10 +94,22 @@ public sealed partial class InspectorViewModel : ObservableObject
         _editTargets = Editor.Selection.ToArray();
         if (Target != null)
             Target.PropertyChanged += OnTargetChanged;
+        _ = RefreshTrickImageAsync();
         OnPropertyChanged(string.Empty);
         if (element is SpawnElement)
             _ = EnsureMovesAsync();
         _ = RefreshTriggerAnimationAsync();
+    }
+
+    [ObservableProperty] private Bitmap? _trickImage;
+
+    private async System.Threading.Tasks.Task RefreshTrickImageAsync()
+    {
+        TrickImage = null;
+        if (Target is not AreaElement { IsTrick: true, ItemName: { Length: > 0 } name } area) return;
+        var image = await Editor.GetTrickImageAsync(name);
+        if (Target == area && area.IsTrick && area.ItemName == name)
+            TrickImage = image;
     }
 
     // ================= IMAGE ================= //
@@ -208,7 +221,11 @@ public sealed partial class InspectorViewModel : ObservableObject
             case nameof(ObjectElement.Reference): OnPropertyChanged(nameof(ReferenceText)); OnPropertyChanged(nameof(HasReferenceText)); break;
             case nameof(PlatformElement.Surface): RaiseSurface(); break;
             case nameof(TriggerElement.ContentXml): _ = RefreshTriggerAnimationAsync(); break;
+            case nameof(AreaElement.ItemName):
+                _ = RefreshTrickImageAsync();
+                break;
             case nameof(AreaElement.AreaType):
+                _ = RefreshTrickImageAsync();
                 OnPropertyChanged(nameof(IsTrickArea));
                 OnPropertyChanged(nameof(NameEditable));
                 OnPropertyChanged(nameof(NameTip));

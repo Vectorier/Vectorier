@@ -204,14 +204,26 @@
                                         <TextBlock Text="{l:Tr 'Distance'}" />
                                         <NumericUpDown Grid.Column="1" Value="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).Distance, Converter={x:Static c:IntToDecimalConverter.Instance}}" FormatString="0" />
                                     </Grid>
-                                    <Grid Classes="row" ColumnDefinitions="90,*,Auto" IsVisible="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).AreaType, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Trick}">
-                                        <TextBlock Text="{l:Tr 'Trick'}" />
-                                        <TextBox Grid.Column="1" Text="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).ItemName, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="{l:Tr 'Trick name (TRICK_...)'}" />
-                                        <Button Grid.Column="2" Margin="4,0,0,0" Content="{l:Tr 'Select…'}" Click="OnSelectTrick" ToolTip.Tip="{l:Tr 'Pick a trick from the project'}" />
-                                    </Grid>
-                                    <Grid Classes="row" ColumnDefinitions="90,*" IsVisible="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).AreaType, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Trick}">
-                                        <TextBlock Text="{l:Tr 'Score'}" />
-                                        <NumericUpDown Grid.Column="1" Value="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).AreaScore, Converter={x:Static c:IntToDecimalConverter.Instance}}" FormatString="0" />
+                                    <Grid Classes="row" ColumnDefinitions="90,*" IsVisible="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).IsTrickArea}">
+                                        <Button Classes="tool" Width="82" Height="82" HorizontalAlignment="Left" Padding="2"
+                                                Click="OnSelectTrick" ToolTip.Tip="{l:Tr 'Pick a trick from the project'}">
+                                            <Panel>
+                                                <Image Source="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).TrickImage}" Stretch="Uniform" />
+                                                <TextBlock Classes="dim" Text="{l:Tr 'No Image'}" FontSize="11" HorizontalAlignment="Center"
+                                                           IsVisible="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).TrickImage, Converter={x:Static ObjectConverters.IsNull}}" />
+                                            </Panel>
+                                        </Button>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock Text="{l:Tr 'Trick'}" Classes="dim" />
+                                                <Button Grid.Column="1" Classes="tool" Content="{l:Tr 'Select…'}" Click="OnSelectTrick" ToolTip.Tip="{l:Tr 'Pick a trick from the project'}" />
+                                            </Grid>
+                                            <TextBox Text="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).ItemName, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="{l:Tr 'Trick name (TRICK_...)'}" />
+                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                                <TextBlock Text="{l:Tr 'Score'}" Classes="dim" />
+                                                <NumericUpDown Grid.Column="1" Value="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).AreaScore, Converter={x:Static c:IntToDecimalConverter.Instance}}" FormatString="0" />
+                                            </Grid>
+                                        </StackPanel>
                                     </Grid>
                                     <Button HorizontalAlignment="Stretch" Margin="0,6,0,0" Height="32" Click="OnPreviewMove"
                                             IsVisible="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).AreaType, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Trick}">
@@ -270,9 +282,9 @@
                                     <TextBlock Classes="component-title" Text="{l:Tr 'Spawn'}" />
                                     <Grid Classes="row" ColumnDefinitions="90,*,Auto">
                                         <TextBlock Text="{l:Tr 'Animation'}" />
-                                        <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" MaxDropDownHeight="360"
+                                        <c:SearchPicker Grid.Column="1" HorizontalAlignment="Stretch"
                                                   ItemsSource="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).MoveNames}"
-                                                  SelectedItem="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).MoveName}" DropDownOpened="OnSpawnMoveOpened" DropDownClosed="OnSpawnMoveClosed"
+                                                  SelectedItem="{Binding $parent[UserControl].((vm:InspectorViewModel)DataContext).MoveName}" Picked="OnSpawnMovePicked"
                                                   ToolTip.Tip="{l:Tr 'Starting move&#10;Picking one opens the preview to set the frame'}" />
                                         <Button Grid.Column="2" Classes="tool" Margin="2,0,0,0" Click="OnPickSpawnFrame" ToolTip.Tip="{l:Tr 'Pick the start frame'}">
                                             <PathIcon Data="{StaticResource Icon.Timeline}" />

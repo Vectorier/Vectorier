@@ -1,10 +1,12 @@
 <UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:c="using:Vectorier.Controls"
              xmlns:l="using:Vectorier.Services.Localization"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Vectorier.ViewModels.ProjectManager"
              x:Class="Vectorier.Views.ProjectManager.TrickPickerDialogView"
              x:DataType="vm:TrickPickerDialogViewModel">
     <DockPanel>
+        <c:SearchBox DockPanel.Dock="Top" Text="{Binding Search}" PlaceholderText="{l:Tr 'Search…'}" Margin="10,8,10,0" />
         <Border DockPanel.Dock="Bottom" Background="{DynamicResource AppToolbarBackground}" BorderBrush="{DynamicResource AppBorder}" BorderThickness="0,1,0,0" Padding="12,8">
             <DockPanel>
                 <Button DockPanel.Dock="Right" Classes="accent" Content="{l:Tr 'Done'}" MinWidth="80" Command="{Binding DoneCommand}" IsDefault="True" />
@@ -12,10 +14,11 @@
             </DockPanel>
         </Border>
         <Panel>
+            <TextBlock Classes="dim" Text="{l:Tr 'No matches'}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding NoMatches}" />
             <TextBlock Classes="dim" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsEmpty}"
                        Text="{l:Tr 'This project has no tricks yet. Add them in the Tricks category.'}" />
             <ScrollViewer HorizontalScrollBarVisibility="Disabled" Margin="8">
-                <ItemsControl ItemsSource="{Binding Choices}">
+                <ItemsControl ItemsSource="{Binding FilteredChoices}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>

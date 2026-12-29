@@ -53,19 +53,11 @@ public partial class InspectorView : UserControl
             vm.PreviewMoveCommand.Execute(null);
     }
 
-    private string? _moveBeforeDrop;
+    private void OnSpawnMovePicked(object? sender, System.EventArgs e) => PickSpawnFrame(sender);
 
-    private void OnSpawnMoveOpened(object? sender, System.EventArgs e)
-        => _moveBeforeDrop = (sender as ComboBox)?.DataContext is Vectorier.Models.Scene.SpawnElement spawn ? spawn.MoveName : null;
+    private void OnPickSpawnFrame(object? sender, RoutedEventArgs e) => PickSpawnFrame(sender);
 
-    private void OnSpawnMoveClosed(object? sender, System.EventArgs e)
-    {
-        if (sender is ComboBox { DataContext: Vectorier.Models.Scene.SpawnElement spawn } && DataContext is InspectorViewModel vm
-            && spawn.MoveName != _moveBeforeDrop)
-            _ = vm.PickSpawnFrameAsync(spawn);
-    }
-
-    private void OnPickSpawnFrame(object? sender, RoutedEventArgs e)
+    private void PickSpawnFrame(object? sender)
     {
         if (sender is Control { DataContext: Vectorier.Models.Scene.SpawnElement spawn } && DataContext is InspectorViewModel vm)
             _ = vm.PickSpawnFrameAsync(spawn);
