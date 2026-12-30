@@ -55,11 +55,11 @@ public sealed partial class TrickPickerDialogViewModel : DialogViewModel
         Choices = track.AvailableTricks.Select(t => new TrickChoiceViewModel(track, t)).ToList();
     }
 
-    /// <summary>Single choice (an Area's trick): picking one replaces the previous one right away.</summary>
-    public TrickPickerDialogViewModel(IEnumerable<TrickInfo> tricks, string? current, Action<string?> set)
+    /// <summary>Single choice: picking one replaces the previous one right away.</summary>
+    public TrickPickerDialogViewModel(IEnumerable<TrickInfo> tricks, string? current, Action<string?> set, string? hint = null)
     {
         Title = Loc.T("Select Trick");
-        Hint = Loc.T("Click a trick to use it for this Area (only one). Changes apply right away.");
+        Hint = hint ?? Loc.T("Click a trick to use it for this Area (only one). Changes apply right away.");
         var list = new List<TrickChoiceViewModel>();
         foreach (var info in tricks)
         {

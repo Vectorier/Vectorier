@@ -180,6 +180,7 @@ public partial class MovesEditorView : UserControl
             else return;
             e.Handled = true;
         };
+        Entries.AddHandler(PointerPressedEvent, EntryPressed, RoutingStrategies.Tunnel);
         Entries.SelectionChanged += (_, _) =>
         {
             if (_refreshing || Entries.SelectedIndex < 0) return;
@@ -387,6 +388,10 @@ public partial class MovesEditorView : UserControl
         else if (e.Key == Key.F) Preview.FrameRunner();
         else if (e.Key == Key.A) Preview.FitView();
         else if (e.Key == Key.Escape) { Vm.Stop(); Preview.Deselect(); }
+        else if (e.Key == Key.Delete && Entries.IsKeyboardFocusWithin)
+        {
+            if (Entries.SelectedIndex >= 0) _ = DeleteEntry(_entries[Entries.SelectedIndex]);
+        }
         else if (e.Key == Key.Delete && Remove.IsEnabled) _ = DeleteSelected();
         else if (e.Key == Key.Back && Back.IsEnabled) NavigateBack();
         else if (source is Slider or ComboBox) return;
@@ -457,6 +462,55 @@ public partial class MovesEditorView : UserControl
 
     private static string EntryName(XElement node) => (string?)node.Attribute("Name") ?? node.Name.LocalName;
 
+    private void EntryPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!Vm.Ready || _section != "Moves" || e.Source is not Visual source) return;
+        var row = source as ListBoxItem ?? source.FindAncestorOfType<ListBoxItem>();
+        if (row == null) return;
+        int index = Entries.IndexFromContainer(row);
+        if (index < 0 || index >= _entries.Length) return;
+        var buttons = e.GetCurrentPoint(Entries).Properties;
+        if (!buttons.IsLeftButtonPressed && !buttons.IsRightButtonPressed) return;
+        var move = _entries[index];
+        if (Entries.SelectedIndex == index && Vm.Selected != move)
+        {
+            _history.Clear();
+            Vm.Select(move);
+        }
+        if (!buttons.IsRightButtonPressed) return;
+        e.Handled = true;
+        Entries.SelectedIndex = index;
+        row.Focus();
+        var menu = new ContextMenu();
+        var rename = new MenuItem { Header = "Rename" };
+        rename.Click += async (_, _) => await RenameMove(move);
+        var delete = new MenuItem { Header = "Delete", InputGesture = new KeyGesture(Key.Delete) };
+        delete.Click += async (_, _) => await DeleteEntry(move);
+        var up = new MenuItem { Header = "Move Up", IsEnabled = move.ElementsBeforeSelf().Any() };
+        up.Click += (_, _) => Vm.Reorder(false);
+        var down = new MenuItem { Header = "Move Down", IsEnabled = move.ElementsAfterSelf().Any() };
+        down.Click += (_, _) => Vm.Reorder(true);
+        menu.Items.Add(rename);
+        menu.Items.Add(delete);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(up);
+        menu.Items.Add(down);
+        menu.Open(Entries);
+    }
+
+    private async System.Threading.Tasks.Task RenameMove(XElement move)
+    {
+        string? name = await AppServices.Dialogs.PromptAsync("Rename Move", "Name", EntryName(move), text =>
+        {
+            text = text.Trim();
+            if (text.Length == 0) return "Enter a move name.";
+            try { System.Xml.XmlConvert.VerifyNCName(text); }
+            catch (System.Xml.XmlException) { return "Enter a valid XML element name."; }
+            return Vm.Document.Moves.Elements().Any(m => m != move && m.Name.LocalName == text) ? "Already in use." : null;
+        });
+        if (name != null && move == Vm.Selected) Vm.Rename(name);
+    }
+
     private void FillEntries()
     {
         bool wasRefreshing = _refreshing;
@@ -468,7 +522,9 @@ public partial class MovesEditorView : UserControl
         EntryCount.Text = _entries.Length.ToString();
         EmptyLibrary.IsVisible = _entries.Length == 0;
         EmptyLibrary.Text = query.Length > 0 ? "No matches. Try another search." : "Select New to create the first entry.";
-        Entries.ItemsSource = _entries.Select(EntryName).ToArray();
+        // Replacing the list on every click takes focus away from the selected row.
+        if (Entries.ItemsSource is not string[] names || !names.SequenceEqual(_entries.Select(EntryName)))
+            Entries.ItemsSource = _entries.Select(EntryName).ToArray();
         Entries.SelectedIndex = Array.IndexOf(_entries, Vm.Entry);
         if (Entries.SelectedIndex >= 0) Entries.ScrollIntoView(Entries.SelectedIndex);
         _refreshing = wasRefreshing;
@@ -587,8 +643,16 @@ public partial class MovesEditorView : UserControl
             RemoveChild(node);
             return;
         }
+        await DeleteEntry(node);
+    }
+
+    private async System.Threading.Tasks.Task DeleteEntry(XElement node)
+    {
+        if (!Vm.Ready || node.Parent?.Parent != Vm.Document.Root) return;
+        string kind = node.Parent == Vm.Document.Moves ? "move" : "group";
         if (!await AppServices.Dialogs.ConfirmAsync("Delete " + EntryName(node),
-            "Delete this entry? References to it will remain in place.", "Delete")) return;
+            $"Delete this {kind}? References to it will remain in place.", "Delete")) return;
+        if (node.Parent?.Parent != Vm.Document.Root) return;
         var next = node.ElementsAfterSelf().FirstOrDefault() ?? node.ElementsBeforeSelf().LastOrDefault() ?? node.Parent!;
         _history.Clear();
         Vm.Edit(node.Remove, next);

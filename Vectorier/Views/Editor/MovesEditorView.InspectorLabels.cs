@@ -29,7 +29,7 @@ public partial class MovesEditorView
     ];
 
     // PrimitiveAnimated covers both animated and static models.
-    private static readonly string[] CollisionTypes = ["Platform", "Physics Model", "Animated / Static Model"];
+    private static readonly string[] CollisionTypes = ["Platform", "Physics Model", "Static Model"];
 
     private static string Friendly(string name) => name switch
     {
@@ -44,12 +44,12 @@ public partial class MovesEditorView
         "AutoPositionDetectorH" => "DetectorH Auto Position", "AutoPositionDetectorV" => "DetectorV Auto Position",
         "LandingPositionDetectorH" => "DetectorH Landing Offset", "LandingPositionDetectorV" => "DetectorV Landing Offset",
         "PlatformAnticipationFrames" => "Look Ahead", "OnEndTrigger" => "On Area Exit",
-        "CornerCling" => "Snap DetectorV to Top Left",
+        "CornerCling" => "Corner Cling",
         "ConditionlessPlatformBoundH" => "Follow Platform on DetectorH Collision", "ConditionlessPlatformBoundV" => "Follow Platform on DetectorV Collision",
         "ConditionlessPlatformBoundC" => "Follow Platform on Collision",
         "NoPlatformBoundX" => "Ignore Platform Motion X", "NoPlatformBoundY" => "Ignore Platform Motion Y",
-        "CornerClingV" => "DetectorV Corner", "CornerClingH" => "DetectorH Corner",
-        "InsideH" => "DetectorH Contact", "InsideV" => "DetectorV Contact",
+        "CornerClingV" => "DetectorV Corner Cling", "CornerClingH" => "DetectorH Corner Cling",
+        "InsideH" => "DetectorH Collision", "InsideV" => "DetectorV Collision",
         "SlopeH" => "DetectorH Slope", "SlopeV" => "DetectorV Slope",
         "DetectorH" or "DeltaDetectorH" => "DetectorH", "DetectorV" or "DeltaDetectorV" => "DetectorV",
         _ => Regex.Replace(name, "([a-z])([A-Z])", "$1 $2")
@@ -130,7 +130,7 @@ public partial class MovesEditorView
         "Lock" => "Stop the Hunter from Tasing the Runner during this Interval.",
         "Action" => "Allow tutorial prompts to show up during this interval.",
         "ConditionlessPlatformBound" => "Legacy option for following moving platforms.",
-        "Sides" => "Allow contact on these edges. Left and right swap when facing left.",
+        "Sides" => "Allow collisions on these edges. Left and right swap when facing left.",
         "VelocityX" => "Set the runner’s horizontal speed.",
         "VelocityY" => "Set the runner's vertical speed.",
         "Gravity" => "Gravity that will be applied to the Runner's Vertical Speed.",
@@ -146,13 +146,13 @@ public partial class MovesEditorView
         "NoPlatformBoundX" => "Ignore horizontal platform motion during this interval.",
         "NoPlatformBoundY" => "Ignore vertical platform motion during this interval.",
         "NodesWI" => "Snap these nodes to the next pose without blending.",
-        "SlopeH" or "SlopeV" => $"Choose slopes for Detector{name[^1]} based on the runner’s direction.",
+        "SlopeH" or "SlopeV" => "Choose whether or not the Touched Platform is a Slope.",
         "InsideH" or "InsideV" => $"Choose whether Detector{name[^1]} must touch a platform for this reaction.",
         "AreaName" when node.Name == "Interval" => "Runner must be inside this AreaName in order for reaction to play.",
         "AreaName" => "Allow this reaction only inside an area with this exact name.",
         "CornerClingH" or "CornerClingV" => $"Snap Detector{name[^1]} to this corner.",
         "Part" => "Skip this animation when the moves file first loads.",
-        "ItemName" => "Name of the item used by this move or tricks.",
+        "ItemName" => "Choose a trick or type its item name.",
         "OnEndTrigger" => "Start this reaction when the runner leaves the named area.",
         "CornerCling" => "Snap DetectorV to the top left corner. Use this for climbing animation.",
         "PlatformAnticipationFrames" => "How far ahead to check for platforms, in frames.",

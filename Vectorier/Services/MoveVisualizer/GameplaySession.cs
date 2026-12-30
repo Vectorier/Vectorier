@@ -18,7 +18,11 @@ using Vectorier.Services.Xml;
 
 namespace Vectorier.Services.MoveVisualizer;
 
-internal readonly record struct MoveDebug(bool Safe, bool SafeH, bool SafeV, float VelocityScale, int Facing, Vector3? Speed = null);
+// A prediction outlives the level it was recorded in.
+internal readonly record struct PlatformCorners(Vector3 A, Vector3 B, Vector3 C, Vector3 D);
+
+internal readonly record struct MoveDebug(bool Safe, bool SafeH, bool SafeV, float VelocityScale, int Facing,
+    Vector3? Speed = null, PlatformCorners? BoundPlatform = null);
 
 /// <summary>
 /// What a gameplay spawn starts with: where, the node of the model's rest pose put there (the game uses NPivot) and
@@ -78,7 +82,8 @@ public sealed partial class GameplaySession
     public bool IsDead => IsActive && _model!.IsDeath;
 
     internal MoveDebug DebugState => IsActive && !IsDead && _model!.ControllerAnimations is { Animation: not null } c
-        ? new(c.SafeInterval, c.IsSafeH, c.IsSafeV, c.VelocityScale, c.Sign, _model.DeltaVelocity(Vector3.Zero))
+        ? new(c.SafeInterval, c.IsSafeH, c.IsSafeV, c.VelocityScale, c.Sign, _model.DeltaVelocity(Vector3.Zero),
+            c.BoundPlatform is { IsEnabled: true } p ? new PlatformCorners(p.Point1, p.Point2, p.Point3, p.Point4) : null)
         : new(false, false, false, 1, 1);
 
     public ReactionTrace? LastReaction => IsActive ? _model!.ControllerAnimations.LastReaction : null;

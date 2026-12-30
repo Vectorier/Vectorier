@@ -402,6 +402,24 @@ public sealed partial class MovesEditorViewModel(ProjectInfo project) : ViewMode
         });
     }
 
+    internal async Task SelectTrickAsync(XAttribute itemName)
+    {
+        try
+        {
+            var shop = new ShopService(AppServices.FileSystem, project);
+            var localization = new LocalizationService(AppServices.FileSystem, project);
+            await shop.LoadAsync();
+            await localization.LoadAsync();
+            var tricks = TrickInfo.Load(project, shop, localization, shopImages: true);
+            await AppServices.Dialogs.ShowAsync(new TrickPickerDialogViewModel(tricks, itemName.Value,
+                name => SetField(itemName, name ?? ""), "Click a trick to set Item Name. Click it again to clear it."));
+        }
+        catch (Exception ex)
+        {
+            Status = ex.GetBaseException().Message;
+        }
+    }
+
     public void SetField(XAttribute attribute, string value)
     {
         var node = attribute.Parent!;

@@ -129,7 +129,7 @@
                         <PathIcon Data="{StaticResource Icon.Crosshair}" Width="14" Height="14"/>
                     </Button>
                     <Rectangle Width="1" Margin="5,3" Fill="{DynamicResource AppBorder}"/>
-                    <ToggleButton Classes="tool" x:Name="Nodes" ToolTip.Tip="Show speed, safety flags and nodes. Press N to cycle views.">
+                    <ToggleButton Classes="tool" x:Name="Nodes" ToolTip.Tip="Show speed, safety flags and nodes. In Detectors, highlight the bound platform. Press N to cycle views.">
                         <StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource Icon.Model}" Width="14" Height="14"/><TextBlock x:Name="NodesLabel" Text="Show Debug"/></StackPanel>
                     </ToggleButton>
                     <Rectangle Width="1" Margin="5,3" Fill="{DynamicResource AppBorder}"/>

@@ -471,7 +471,7 @@ public partial class MovesEditorView
     private IEnumerable<string> OptionalFields(XElement node)
     {
         if (node.Parent == Vm.Document.Moves)
-            return ["VelocityX", "VelocityY", "Gravity", "DeltaDetectorH", "DeltaDetectorV", "AutoPositionDetectorH",
+            return ["ItemName", "VelocityX", "VelocityY", "Gravity", "DeltaDetectorH", "DeltaDetectorV", "AutoPositionDetectorH",
                 "AutoPositionDetectorV", "LandingPositionDetectorH", "LandingPositionDetectorV", "PlatformAnticipationFrames"];
         if (node.Name == "Interval")
             return ["NoPlatformBoundX", "NoPlatformBoundY", "ConditionlessPlatformBoundH",
@@ -737,7 +737,7 @@ public partial class MovesEditorView
                     "Types" when i == 0 => "React when the runner’s body hits a platform.",
                     "Types" when i == 1 => "React when the runner hits a physics model.",
                     "Types" => "React when the runner hits an animated or static model.",
-                    "Sides" => $"Allow contact with the {options[i].ToLowerInvariant()} edge.",
+                    "Sides" => $"Allow collisions with the {options[i].ToLowerInvariant()} edge.",
                     _ => $"Allow {options[i].ToLowerInvariant()} platforms at Detector{name[^1]}."
                 }));
             }
@@ -772,6 +772,17 @@ public partial class MovesEditorView
             return Picker(index is >= 0 and <= 3 ? corners[index] : "Select Corner", corners,
                 text => Set(Array.IndexOf(corners, text).ToString(CultureInfo.InvariantCulture)),
                 description: corner => $"Snap Detector{name[^1]} to the {corner.ToLowerInvariant()} platform corner.");
+        }
+        if (name == "ItemName" && attribute != null)
+        {
+            var field = new DockPanel();
+            var pick = new Button { Content = Glyph("Tricks"), Classes = { "tool" }, Margin = new Thickness(4, 0, 0, 0) };
+            AutomationProperties.SetName(pick, "Select Trick");
+            pick.Click += async (_, _) => await Vm.SelectTrickAsync(attribute);
+            DockPanel.SetDock(pick, Dock.Right);
+            field.Children.Add(Tip(pick, "Select Trick"));
+            field.Children.Add(TextField(value, Set));
+            return field;
         }
         if (name is "Name" or "ItemName" or "AreaName")
             return TextField(value, Set);

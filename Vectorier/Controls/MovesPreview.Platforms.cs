@@ -76,6 +76,10 @@ public sealed partial class MovesPreview
                 _labels.DrawArea(context, area, box);
         }
 
+        if (ShowNodes && Tool == PreviewTool.Detectors && DebugState(vm).BoundPlatform is { } platformBounds)
+            SceneRenderer.DrawBoundPlatform(context, [Screen(platformBounds.A), Screen(platformBounds.B),
+                Screen(platformBounds.C), Screen(platformBounds.D)]);
+
         if (HasSelection && !vm.Playing && _selection.All(p => p.CanResize))
         {
             var rect = SelectionRect;

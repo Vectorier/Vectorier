@@ -13,41 +13,41 @@ using Vectorier.Services.Projects;
 
 namespace Vectorier.ViewModels.ProjectManager;
 
-/// <summary>A trick of Shop_payed.xml with its display name and track image (shared by levels and the picker).</summary>
+/// <summary>A trick of Shop_payed.xml with its display name and icon (shared by levels and the picker).</summary>
 public sealed partial class TrickInfo : ObservableObject
 {
-    public TrickInfo(string name, string displayName, string trackImage)
+    public TrickInfo(string name, string displayName, string imageName)
     {
         Name = name;
         DisplayName = string.IsNullOrEmpty(displayName) ? name : displayName;
-        TrackImageName = trackImage;
+        ImageName = imageName;
     }
 
     public string Name { get; }
     public string DisplayName { get; }
-    public string TrackImageName { get; }
+    public string ImageName { get; }
 
     [ObservableProperty] private Bitmap? _image;
 
-    /// <summary>Tricks of a project, with their images loading in the background (icons/tricks/TRACK_*.png).</summary>
-    public static List<TrickInfo> Load(ProjectInfo project, ShopService shop, LocalizationService localization)
+    /// <summary>Tricks of a project, with their images loading in the background.</summary>
+    public static List<TrickInfo> Load(ProjectInfo project, ShopService shop, LocalizationService localization, bool shopImages = false)
     {
         var list = shop.GetItems(ShopService.TrickGroup)
-            .Select(i => new TrickInfo(i.Name, localization.Get(i.Name) ?? string.Empty, i.TrackImage))
+            .Select(i => new TrickInfo(i.Name, localization.Get(i.Name) ?? string.Empty, shopImages ? i.ShopImage : i.TrackImage))
             .ToList();
-        _ = LoadImagesAsync(project, list);
+        _ = LoadImagesAsync(VPath.Combine(project.Path, "icons", shopImages ? "shop" : "tricks"), list);
         return list;
     }
 
-    private static async Task LoadImagesAsync(ProjectInfo project, List<TrickInfo> list)
+    private static async Task LoadImagesAsync(string folder, List<TrickInfo> list)
     {
-        string folder = VPath.Combine(project.Path, "icons", "tricks");
+
         foreach (var info in list)
         {
-            if (string.IsNullOrEmpty(info.TrackImageName)) continue;
+            if (string.IsNullOrEmpty(info.ImageName)) continue;
             foreach (var ext in new[] { ".png", ".jpg", ".jpeg" })
             {
-                string path = VPath.Combine(folder, info.TrackImageName + ext);
+                string path = VPath.Combine(folder, info.ImageName + ext);
                 if (!await AppServices.FileSystem.FileExistsAsync(path)) continue;
                 try { info.Image = await ImageLoader.LoadAsync(AppServices.FileSystem, path, 117); }
                 catch { /* shown as "No Image" */ }

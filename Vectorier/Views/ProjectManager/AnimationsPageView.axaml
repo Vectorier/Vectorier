@@ -22,6 +22,7 @@
                             <Button Classes="tool" ToolTip.Tip="{l:Tr 'Import Animations…'}" Command="{Binding ImportCommand}"><PathIcon Data="{StaticResource Icon.Import}" /></Button>
                             <Button Classes="tool" ToolTip.Tip="{l:Tr 'Delete Selected'}" Command="{Binding DeleteSelectedCommand}"><PathIcon Data="{StaticResource Icon.Delete}" /></Button>
                             <Button Classes="tool" ToolTip.Tip="{l:Tr 'Reload'}" Command="{Binding ReloadCommand}"><PathIcon Data="{StaticResource Icon.Refresh}" /></Button>
+                            <Button Classes="tool" ToolTip.Tip="{l:Tr 'Rename Animation'}" Command="{Binding RenameCommand}"><PathIcon Data="{StaticResource Icon.Pencil}" /></Button>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
                             <Button Command="{Binding PreviewCommand}" IsVisible="{Binding CanPreview}"

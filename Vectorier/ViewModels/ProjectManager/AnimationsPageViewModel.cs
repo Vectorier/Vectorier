@@ -25,7 +25,11 @@ public sealed partial class AnimationsPageViewModel : PmPageViewModel
 
     public AnimationsPageViewModel(ProjectManagerViewModel owner) : base(owner, Loc.T("Animations"), "Animations")
     {
-        SelectedItems.CollectionChanged += (_, _) => OnPropertyChanged(nameof(CanPreview));
+        SelectedItems.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(CanPreview));
+            RenameCommand.NotifyCanExecuteChanged();
+        };
     }
 
     /// <summary>One .bin selected: it can be previewed on the character.</summary>
@@ -71,6 +75,42 @@ public sealed partial class AnimationsPageViewModel : PmPageViewModel
         foreach (var name in _all.Where(Matches))
             Items.Add(name);
         CountText = Loc.F("Animations: {0}", Items.Count);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanPreview))]
+    private async Task RenameAsync()
+    {
+        if (!CanPreview) return;
+        string oldName = SelectedItems[0];
+        string extension = VPath.GetExtension(oldName);
+        string title = Loc.T("Rename Animation");
+
+        string FileName(string text) => VPath.HasExtension(text, extension) ? text : text + extension;
+        string? Validate(string text)
+        {
+            text = text.Trim();
+            if (text.Length == 0 || text.Equals(extension, StringComparison.OrdinalIgnoreCase))
+                return Loc.T("Enter a name.");
+            if (text.EndsWith('.') || text.Any(char.IsControl) || text.IndexOfAny(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) >= 0)
+                return Loc.T("The name contains invalid characters.");
+            if (VPath.HasExtension(text, ".bin", ".bytes") && !VPath.HasExtension(text, extension))
+                return Loc.F("Keep the {0} extension.", extension);
+            string name = FileName(text);
+            return _all.Any(file => file != oldName && file.Equals(name, StringComparison.OrdinalIgnoreCase))
+                ? Loc.F("'{0}' already exists.", name) : null;
+        }
+
+        string? input = await AppServices.Dialogs.PromptAsync(title, Loc.T("File name:"), oldName, Validate, Loc.T("Rename"));
+        if (input == null || FileName(input) == oldName) return;
+        try
+        {
+            await AnimationRename.RenameAsync(AppServices.FileSystem, DataFolder, MovesPath, oldName, FileName(input));
+            await ReloadAsync();
+        }
+        catch (Exception ex)
+        {
+            await ShowErrorAsync(title, ex);
+        }
     }
 
     /// <summary>Replaces animations/moves.xml (always saved under that name, whatever the source is called).</summary>

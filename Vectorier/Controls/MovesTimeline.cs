@@ -15,6 +15,7 @@ namespace Vectorier.Controls;
 
 public sealed class MovesTimeline : Control
 {
+    private static readonly Cursor ResizeCursor = new(StandardCursorType.SizeWestEast);
     private const int Ruler = 25, Prediction = 22;
     private int Row { get; set; } = 28;
     private enum Drag { None, Scrub, Start, End, Slide, Key, Pan }
@@ -80,6 +81,7 @@ public sealed class MovesTimeline : Control
         _labelWidth = 94;
         if (_move != Editor.Move)
         {
+            Cursor = null;
             _move = Editor.Move;
             _zoom = 1;
             _offset = _top = 0;
@@ -348,8 +350,9 @@ public sealed class MovesTimeline : Control
         e.Handled = true;
     }
 
-    private string Hover(Point p)
+    private string Hover(Point p, out bool resize)
     {
+        resize = false;
         double cursor = X(CursorFrame) + Unit / 2;
         double half = Math.Max(13, Math.Round(CursorFrame).ToString().Length * 3.5 + 4);
         if (cursor >= Left && cursor <= Bounds.Width && p.Y is >= 1 and <= 20 &&
@@ -372,11 +375,13 @@ public sealed class MovesTimeline : Control
                 string label = sound.Length > 0 ? $"Frame {frame} · {sound}" : $"Frame {frame}";
                 return label + (frame < track.First || frame > track.Last ? " · Outside interval" : "") + " · Drag to move event";
             }
-            if (IntervalDrag(track, p.X) is Drag.Start or Drag.End)
+            var drag = IntervalDrag(track, p.X);
+            if (drag is Drag.Start or Drag.End)
             {
+                resize = true;
                 return "Drag to trim the interval";
             }
-            if (IntervalDrag(track, p.X) == Drag.Slide)
+            if (drag == Drag.Slide)
             {
                 return "Drag to move the interval";
             }
@@ -399,7 +404,8 @@ public sealed class MovesTimeline : Control
         var p = e.GetPosition(this);
         if (_drag == Drag.None)
         {
-            string hint = Hover(p);
+            string hint = Hover(p, out bool resize);
+            Cursor = resize ? ResizeCursor : null;
             if (!Equals(ToolTip.GetTip(this), hint)) ToolTip.SetTip(this, hint);
             return;
         }
@@ -452,6 +458,7 @@ public sealed class MovesTimeline : Control
 
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
+        Cursor = null;
         _drag = Drag.None;
         _key = null;
         _track = null;

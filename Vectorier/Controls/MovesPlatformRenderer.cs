@@ -24,6 +24,12 @@ public partial class SceneView
 
 public partial class SceneRenderer
 {
+    private static readonly IBrush BoundPlatformFill = Brush.Parse("#1700D2FF");
+    private static readonly Pen BoundPlatformOutline = new(Brush.Parse("#00D2FF"), 3);
+
+    internal static void DrawBoundPlatform(DrawingContext context, Point[] corners) =>
+        DrawPolygon(context, BoundPlatformFill, BoundPlatformOutline, corners);
+
     // The moves preview has no level document, but its platforms use the same collision overlay.
     internal static Rect DrawMovePlatform(DrawingContext context, SceneElement platform, Matrix matrix, bool selected)
     {
