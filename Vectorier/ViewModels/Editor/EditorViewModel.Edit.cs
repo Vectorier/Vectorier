@@ -530,15 +530,19 @@ public sealed partial class EditorViewModel
 
     private bool CanPaste() => _clipboard.Count > 0;
 
-    /// <summary>Paste at the same hierarchy level as the active element (or at the root).</summary>
     [RelayCommand(CanExecute = nameof(CanPaste))]
     private void Paste() => PasteAt(ActiveElement);
 
-    public void PasteAt(SceneElement? sibling)
+    public void PasteAt(SceneElement? target)
     {
-        var parent = sibling?.Parent;
-        int index = sibling != null ? Document.SiblingsOf(sibling).IndexOf(sibling) + 1 : -1;
-        PasteInto(parent, index);
+        if (Selection.Count == 1 && target is ObjectElement { IsReference: false } obj)
+        {
+            PasteInto(obj, -1);
+            return;
+        }
+
+        int index = target != null ? Document.SiblingsOf(target).IndexOf(target) + 1 : -1;
+        PasteInto(target?.Parent, index);
     }
 
     private bool CanPasteInto() => _clipboard.Count > 0 && ActiveElement is ObjectElement { IsReference: false };

@@ -648,10 +648,7 @@ public sealed partial class SceneView : Control, IInternalDropTarget
             return;
         _editor.ProjectWindow.Select(item);
         var type = _editor.ActiveElementType?.Type ?? ElementType.Object;
-        var source = _editor.ProjectWindow.CurrentSource;
-        var created = await _editor.CreateElementAsync(type, ScreenToLevel(position), null, source);
-        if (created != null)
-            _editor.Select(created);
+        await PlaceAsync(type, position, null);
         // Dropping places one copy: it does not keep placement armed.
         _editor.ExitPlacement();
         Focus();

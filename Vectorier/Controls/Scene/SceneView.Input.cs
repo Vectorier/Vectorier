@@ -789,8 +789,10 @@ public sealed partial class SceneView
         var source = _editor.ActiveElementType?.Type == type ? _editor.ProjectWindow.CurrentSource : null;
         Point position = levelRect?.TopLeft ?? ScreenToLevel(screen);
         Size? size = levelRect is { } r ? new Size(Math.Max(1, r.Width), Math.Max(1, r.Height)) : null;
-        var created = await _editor.CreateElementAsync(type, position, size, source);
-        if (created != null)
+        // Keep the selected Object active so the next element goes into it too.
+        var parent = _editor.Selection is [ObjectElement { IsReference: false } obj] ? obj : null;
+        var created = await _editor.CreateElementAsync(type, position, size, source, parent);
+        if (created != null && created.Parent == null)
             _editor.Select(created);
     }
 }
